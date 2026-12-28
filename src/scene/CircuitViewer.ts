@@ -13,6 +13,28 @@ import { buildStep3Architecture } from './architectureProps';
 import { buildStep4Trackside } from './tracksideProps';
 import { buildStep5Foliage } from './foliageProps';
 import { createLightingRig, type LightingMood } from './lighting';
+import { buildTestCar, type TestCarRig } from './testCar';
+import {
+  createInitialCarState,
+  stepCarPhysics,
+  type CarInput,
+  type CarState,
+  type TrackSurface,
+} from './carPhysics';
+
+export type ViewerMode = 'drive' | 'inspect';
+
+export interface CarHudSnapshot {
+  speedKmh: number;
+  gear: number;
+  rpm: number;
+  lap: number;
+  lapTimeMs: number;
+  lastLapMs: number | null;
+  bestLapMs: number | null;
+  surface: TrackSurface;
+  offTrack: boolean;
+}
 
 export type CameraPresetId = 'overview' | 'grid' | 'turn1' | 'scurves' | 'pitlane' | 'asphalt';
 
@@ -111,6 +133,16 @@ export class CircuitViewer {
   private step3: ReturnType<typeof buildStep3Architecture>;
   private step4: ReturnType<typeof buildStep4Trackside>;
   private step5: ReturnType<typeof buildStep5Foliage>;
+  private car: TestCarRig;
+  private carState: CarState;
+  private carInput: CarInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  private circuit: ReturnType<typeof getCircuitData>;
+  private mode: ViewerMode = 'drive';
+  private chaseCamPos = new THREE.Vector3();
+  private chaseCamLook = new THREE.Vector3();
+  private chaseCamReady = false;
+  private hudCallback?: (hud: CarHudSnapshot) => void;
+  private lastHudPush = 0;
   private envRT: THREE.WebGLRenderTarget;
   private isSoftwareGl: boolean;
   private stats: CircuitStats;
@@ -125,13 +157,15 @@ export class CircuitViewer {
   private desiredPos = new THREE.Vector3();
   private desiredTarget = new THREE.Vector3();
   private lastTickTime = 0;
+  private lastDriveTime = 0;
 
   private resizeObserver: ResizeObserver;
   private onControlsStart: () => void;
   private onControlsChange: () => void;
   private onWindowResize: () => void;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, onHudUpdate?: (hud: CarHudSnapshot) => void) {
+    this.hudCallback = onHudUpdate;
     this.container = container;
     this.isSoftwareGl = detectSoftwareGl();
 
@@ -184,6 +218,7 @@ export class CircuitViewer {
     this.lighting = createLightingRig(this.scene, this.renderer, this.isSoftwareGl);
 
     const circuit = getCircuitData();
+    this.circuit = circuit;
     this.stats = {
       totalLengthMeters: Math.round(circuit.totalLength),
       elevationGainMeters: Math.round((circuit.maxElevation - circuit.minElevation) * 10) / 10,
@@ -228,6 +263,16 @@ export class CircuitViewer {
     });
     this.scene.add(this.step5.group);
 
+    this.car = buildTestCar();
+    this.carState = createInitialCarState(circuit);
+    this.car.applyState(this.carState);
+    this.car.setDuskGlow(0.35);
+    this.scene.add(this.car.group);
+    this.controls.enabled = this.mode === 'inspect';
+    this.snapChaseCamera();
+    this.lastDriveTime = performance.now();
+    this.pushHud(true);
+
     // Pre-warm shaders on GPU devices
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -261,11 +306,98 @@ export class CircuitViewer {
     return this.stats;
   }
 
+  public setCarInput(input: CarInput): void {
+    this.carInput = input;
+    if (this.mode === 'drive') {
+      this.requestRender();
+    }
+  }
+
+  public setMode(mode: ViewerMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.transitioning = false;
+    this.controls.enabled = mode === 'inspect';
+    if (mode === 'drive') {
+      this.chaseCamReady = false;
+      this.snapChaseCamera();
+      this.lastDriveTime = performance.now();
+      this.pushHud(true);
+    } else {
+      this.camera.fov = 46;
+      this.camera.updateProjectionMatrix();
+    }
+    this.requestRender();
+  }
+
+  public resetCar(): void {
+    this.carState = createInitialCarState(this.circuit);
+    this.car.applyState(this.carState);
+    this.chaseCamReady = false;
+    if (this.mode === 'drive') {
+      this.snapChaseCamera();
+      this.lastDriveTime = performance.now();
+    }
+    this.pushHud(true);
+    this.requestRender();
+  }
+
+  private pushHud(force = false): void {
+    if (!this.hudCallback) return;
+    const now = performance.now();
+    if (!force && now - this.lastHudPush < 66) return;
+    this.lastHudPush = now;
+    this.hudCallback({
+      speedKmh: Math.round(Math.abs(this.carState.speed) * 3.6),
+      gear: this.carState.gear,
+      rpm: this.carState.rpm,
+      lap: this.carState.lap,
+      lapTimeMs: this.carState.lapTimeMs,
+      lastLapMs: this.carState.lastLapMs,
+      bestLapMs: this.carState.bestLapMs,
+      surface: this.carState.surface,
+      offTrack: this.carState.offTrack,
+    });
+  }
+
+  private computeChaseCameraTargets(): { pos: THREE.Vector3; look: THREE.Vector3 } {
+    const fwdX = Math.sin(this.carState.heading);
+    const fwdZ = Math.cos(this.carState.heading);
+    const speedFactor = Math.min(1, Math.abs(this.carState.speed) / 60);
+    const dist = 8.4 + speedFactor * 2.2;
+    const height = 3.25 + speedFactor * 0.45;
+
+    const camX = this.carState.x - fwdX * dist;
+    const camZ = this.carState.z - fwdZ * dist;
+    const groundY = getTerrainHeight(camX, camZ, this.circuit);
+    const camY = Math.max(this.carState.y + height, groundY + 1.45);
+
+    return {
+      pos: new THREE.Vector3(camX, camY, camZ),
+      look: new THREE.Vector3(
+        this.carState.x + fwdX * 10.5,
+        this.carState.y + 1.2,
+        this.carState.z + fwdZ * 10.5
+      ),
+    };
+  }
+
+  private snapChaseCamera(): void {
+    const { pos, look } = this.computeChaseCameraTargets();
+    this.chaseCamPos.copy(pos);
+    this.chaseCamLook.copy(look);
+    this.camera.position.copy(pos);
+    this.camera.lookAt(look);
+    this.controls.target.copy(look);
+    this.chaseCamReady = true;
+  }
+
   public setMood(mood: LightingMood): void {
     this.lighting.applyMood(mood);
     const glowStrength = mood === 'dusk' ? 1.0 : mood === 'golden' ? 0.35 : 0.0;
     this.step3.setDuskGlow(glowStrength);
     this.step4.setDuskGlow(glowStrength);
+    this.car.setDuskGlow(glowStrength);
     this.renderer.shadowMap.needsUpdate = true;
     this.requestRender();
   }
@@ -283,10 +415,14 @@ export class CircuitViewer {
         mat.needsUpdate = true;
       }
     }
+    this.car.setWireframe(enabled);
     this.requestRender();
   }
 
   public setCameraPreset(presetId: CameraPresetId, instant = false): void {
+    if (this.mode === 'drive') {
+      this.setMode('inspect');
+    }
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     if (instant || this.isSoftwareGl) {
@@ -363,30 +499,65 @@ export class CircuitViewer {
       if (this.disposed) return;
       this.renderDirty = false;
 
-      if (this.transitioning) {
+      if (this.mode === 'drive') {
         const now = performance.now();
-        const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTickTime) / 1000));
-        this.lastTickTime = now;
-        const lambda = 6.5;
-        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredPos.x, lambda, dt);
-        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredPos.y, lambda, dt);
-        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredPos.z, lambda, dt);
-        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, lambda, dt);
-        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, lambda, dt);
-        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, lambda, dt);
+        const dt = Math.min(0.05, Math.max(0.001, (now - this.lastDriveTime) / 1000));
+        this.lastDriveTime = now;
 
-        const distPos = this.camera.position.distanceTo(this.desiredPos);
-        const distTgt = this.controls.target.distanceTo(this.desiredTarget);
-        if (distPos < 0.15 && distTgt < 0.1) {
-          this.camera.position.copy(this.desiredPos);
-          this.controls.target.copy(this.desiredTarget);
-          this.transitioning = false;
+        this.carState = stepCarPhysics(
+          this.carState,
+          this.carInput,
+          dt,
+          this.circuit,
+          this.step2.layout
+        );
+        this.car.applyState(this.carState);
+
+        if (!this.chaseCamReady) {
+          this.snapChaseCamera();
         } else {
-          this.renderDirty = true;
+          const { pos, look } = this.computeChaseCameraTargets();
+          const posAlpha = 1 - Math.exp(-7.5 * dt);
+          const lookAlpha = 1 - Math.exp(-11.0 * dt);
+          this.chaseCamPos.lerp(pos, posAlpha);
+          this.chaseCamLook.lerp(look, lookAlpha);
+          this.camera.position.copy(this.chaseCamPos);
+          this.camera.lookAt(this.chaseCamLook);
         }
-      }
 
-      this.controls.update();
+        const targetFov = 48 + Math.min(1, Math.abs(this.carState.speed) / 65) * 9;
+        if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+          this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 6));
+          this.camera.updateProjectionMatrix();
+        }
+
+        this.pushHud();
+        this.renderDirty = true;
+      } else {
+        if (this.transitioning) {
+          const now = performance.now();
+          const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTickTime) / 1000));
+          this.lastTickTime = now;
+          const lambda = 6.5;
+          this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredPos.x, lambda, dt);
+          this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredPos.y, lambda, dt);
+          this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredPos.z, lambda, dt);
+          this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, lambda, dt);
+          this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, lambda, dt);
+          this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, lambda, dt);
+
+          const distPos = this.camera.position.distanceTo(this.desiredPos);
+          const distTgt = this.controls.target.distanceTo(this.desiredTarget);
+          if (distPos < 0.15 && distTgt < 0.1) {
+            this.camera.position.copy(this.desiredPos);
+            this.controls.target.copy(this.desiredTarget);
+            this.transitioning = false;
+          } else {
+            this.renderDirty = true;
+          }
+        }
+        this.controls.update();
+      }
       this.renderer.render(this.scene, this.camera);
       if (this.container.dataset.foliageReady === 'true') {
         this.container.dataset.foliageRendered = 'true';
@@ -415,6 +586,7 @@ export class CircuitViewer {
     this.controls.removeEventListener('start', this.onControlsStart);
     this.controls.removeEventListener('change', this.onControlsChange);
     this.controls.dispose();
+    this.car.dispose();
     this.step5.dispose();
     this.foliageTextures.dispose();
     this.step4.dispose();

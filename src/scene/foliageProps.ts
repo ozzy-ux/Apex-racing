@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CircuitData } from './trackMath';
 import { buildFoliageLayout, type FoliageLayout, type FoliagePrebuiltLayouts } from './foliageMath';
-import type { FoliageTextureSet } from './foliageTextures';
+import type { CutoutTextureKey, FoliageTextureSet } from './foliageTextures';
 
 export interface Step5BuildResult {
   group: THREE.Group;
@@ -152,8 +152,8 @@ function createCurvedBoughCard(width: number, length: number, droop: number): TH
 function createHeroPineBoughSkirtGeometry(): THREE.BufferGeometry {
   const cards: THREE.BufferGeometry[] = [];
   const tiers: Array<{ y: number; count: number; w: number; len: number; droop: number; pitch: number; yawOff: number }> = [
-    { y: 0.16, count: 4, w: 0.86, len: 0.62, droop: 0.18, pitch: 0.24, yawOff: 0.0 },
-    { y: 0.30, count: 4, w: 0.74, len: 0.54, droop: 0.15, pitch: 0.20, yawOff: 0.78 },
+    { y: 0.16, count: 5, w: 0.86, len: 0.62, droop: 0.18, pitch: 0.24, yawOff: 0.0 },
+    { y: 0.30, count: 5, w: 0.74, len: 0.54, droop: 0.15, pitch: 0.20, yawOff: 0.63 },
     { y: 0.44, count: 4, w: 0.58, len: 0.44, droop: 0.12, pitch: 0.16, yawOff: 0.39 },
     { y: 0.58, count: 3, w: 0.46, len: 0.34, droop: 0.08, pitch: 0.08, yawOff: 0.88 },
   ];
@@ -183,8 +183,8 @@ function createHeroPineTrunkGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Hero Broadleaf Oak foliage: 11 angled photoreal oak leaf spray cards
- * arranged around spreading limbs to preserve silhouette with far lower overdraw.
+ * Hero Broadleaf Oak foliage: 13 angled photoreal oak leaf spray cards
+ * arranged around spreading limbs to preserve silhouette with low overdraw.
  */
 function createHeroOakCanopyGeometry(): THREE.BufferGeometry {
   const cards: THREE.BufferGeometry[] = [];
@@ -199,6 +199,8 @@ function createHeroOakCanopyGeometry(): THREE.BufferGeometry {
     [-0.46, 0.06, 0.12, 0.40, -1.35, -0.1, 1.10],
     [0.14, 0.08, 0.46, 0.48, 0.18, 0.08, 1.06],
     [-0.16, 0.06, -0.46, 0.44, 2.95, -0.1, 1.08],
+    [0.34, 0.22, -0.30, 0.30, 2.35, 0.10, 1.00],
+    [-0.36, 0.22, 0.28, 0.28, -0.78, -0.10, 1.00],
     [0.36, -0.10, 0.34, 0.66, 0.78, 0.08, 1.00],
     [-0.32, -0.10, -0.34, 0.66, -2.4, -0.06, 1.00],
   ];
@@ -308,33 +310,39 @@ export function buildStep5Foliage(
     metalness: 0.0,
   });
 
-  const makeCutoutMat = (map: THREE.Texture, alphaTest = 0.44, color = 0xffffff) =>
-    new THREE.MeshStandardMaterial({
+  const makeCutoutMat = (key: CutoutTextureKey, alphaTest = 0.27, color = 0xffffff) => {
+    const mat = new THREE.MeshStandardMaterial({
       color,
-      map,
+      map: tex[key],
       alphaTest,
       side: THREE.FrontSide,
-      roughness: 0.98,
+      roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.06, // ultra-matte outdoor leaves with zero studio sheen
+      envMapIntensity: 0.16, // subtle sky bounce so backlit leaves stay soft against sunny sky
     });
+    tex.onCutoutReady?.(key, (loadedTex) => {
+      mat.map = loadedTex;
+      mat.needsUpdate = true;
+    });
+    return mat;
+  };
 
-  // Mild olive-green tints counteract cool blue hemiSky wash while preserving natural foliage brightness
-  const pineTreeMat = makeCutoutMat(tex.pineTreeMap, 0.48, 0x98b882);
-  const oakTreeMat = makeCutoutMat(tex.oakTreeMap, 0.44, 0xa8c290);
-  const autumnTreeMat = makeCutoutMat(tex.autumnTreeMap, 0.44, 0xd8bc86);
-  const pineBoughMat = makeCutoutMat(tex.pineBoughMap, 0.46, 0x9fbe88);
-  const oakBranchMat = makeCutoutMat(tex.oakBranchMap, 0.44, 0xaec696);
-  const bushMat = makeCutoutMat(tex.bushShrubMap, 0.44, 0xa2bd88);
+  // Slightly lifted olive-green tints balance cool sky light & prevent harsh dark silhouettes in Golden mood
+  const pineTreeMat = makeCutoutMat('pineTreeMap', 0.26, 0xa8c692);
+  const oakTreeMat = makeCutoutMat('oakTreeMap', 0.28, 0xb4cc9c);
+  const autumnTreeMat = makeCutoutMat('autumnTreeMap', 0.28, 0xe0c490);
+  const pineBoughMat = makeCutoutMat('pineBoughMap', 0.26, 0xaec898);
+  const oakBranchMat = makeCutoutMat('oakBranchMap', 0.26, 0xb8d0a0);
+  const bushMat = makeCutoutMat('bushShrubMap', 0.28, 0xaec894);
 
   const tuftMat = new THREE.MeshStandardMaterial({
     color: 0xd2dcba,
     map: tex.grassTuftMap,
-    alphaTest: 0.42,
+    alphaTest: 0.28,
     side: THREE.FrontSide,
-    roughness: 0.98,
+    roughness: 0.96,
     metalness: 0.0,
-    envMapIntensity: 0.06,
+    envMapIntensity: 0.14,
   });
 
   const rockMat = new THREE.MeshStandardMaterial({
