@@ -6,6 +6,7 @@ import {
   type ArchitectureLayout,
 } from './architectureMath';
 import type { ArchTextureSet } from './architectureTextures';
+import { batchStaticMeshes } from './meshBatch';
 
 export interface Step3BuildResult {
   group: THREE.Group;
@@ -903,6 +904,9 @@ export function buildStep3Architecture(
     buildFootbridge(layout, tex, mats, geometries, materials)
   );
 
+  // Merge repeated static opaque architectural meshes while keeping glass sorted per building
+  batchStaticMeshes(group, geometries);
+
   const setDuskGlow = (strength: number) => {
     mats.warmWindow.emissiveIntensity = strength > 0.5 ? 2.8 : strength > 0.2 ? 0.5 : 0.14;
     mats.startLightRed.emissiveIntensity = strength > 0.5 ? 2.8 : 1.3;
@@ -916,8 +920,8 @@ export function buildStep3Architecture(
     geometries,
     setDuskGlow,
     dispose: () => {
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
+      new Set(geometries).forEach((g) => g.dispose());
+      new Set(materials).forEach((m) => m.dispose());
     },
   };
 }

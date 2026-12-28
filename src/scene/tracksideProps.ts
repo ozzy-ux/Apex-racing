@@ -8,9 +8,11 @@ import {
   type SponsorBoardSpec,
   type TimingPylonSpec,
   type TracksideLayout,
+  type TracksidePrebuiltLayouts,
   type WindsockSpec,
 } from './tracksideMath';
 import type { TracksideTextureSet } from './tracksideTextures';
+import { batchStaticMeshes } from './meshBatch';
 
 export interface Step4BuildResult {
   group: THREE.Group;
@@ -498,12 +500,13 @@ function buildWindsock(
  */
 export function buildStep4Trackside(
   circuit: CircuitData,
-  tex: TracksideTextureSet
+  tex: TracksideTextureSet,
+  prebuilt?: TracksidePrebuiltLayouts
 ): Step4BuildResult {
   const group = new THREE.Group();
   group.name = 'ApexValley_Step4_Trackside';
 
-  const layout = buildTracksideLayout(circuit);
+  const layout = buildTracksideLayout(circuit, prebuilt);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
@@ -638,7 +641,13 @@ export function buildStep4Trackside(
   duskLights[0].position.set(16, 20, 92);
   duskLights[1].position.set(-6, 17, 66);
   duskLights[2].position.set(248, 22, 62);
-  duskLights.forEach((l) => group.add(l));
+  duskLights.forEach((l) => {
+    l.visible = false;
+    group.add(l);
+  });
+
+  // Merge repeated static single-material trackside prop meshes (floodlights, towers, frames, poles)
+  batchStaticMeshes(group, geometries);
 
   const setDuskGlow = (strength: number) => {
     const isDusk = strength > 0.5;
@@ -649,6 +658,9 @@ export function buildStep4Trackside(
     duskLights[0].intensity = poolIntensity;
     duskLights[1].intensity = poolIntensity * 0.9;
     duskLights[2].intensity = poolIntensity * 1.15;
+    duskLights.forEach((l) => {
+      l.visible = isDusk;
+    });
   };
 
   return {
@@ -658,8 +670,8 @@ export function buildStep4Trackside(
     geometries,
     setDuskGlow,
     dispose: () => {
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
+      new Set(geometries).forEach((g) => g.dispose());
+      new Set(materials).forEach((m) => m.dispose());
       duskLights.forEach((l) => l.dispose());
     },
   };

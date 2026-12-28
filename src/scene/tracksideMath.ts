@@ -127,16 +127,24 @@ function pushOutClearOfRoadAndPit(
   return { x: outX, z: outZ };
 }
 
+export interface TracksidePrebuiltLayouts {
+  safety?: ReturnType<typeof buildSafetyLayout>;
+  arch?: ReturnType<typeof buildArchitectureLayout>;
+}
+
 /**
  * Deterministic layout generator for Step 4 trackside props:
  * sponsor hoardings, pit-wall branding panels, floodlight masts,
  * digital timing pylon, broadcast camera towers, flagpoles, and windsocks.
  */
-export function buildTracksideLayout(circuit: CircuitData): TracksideLayout {
+export function buildTracksideLayout(
+  circuit: CircuitData,
+  prebuilt?: TracksidePrebuiltLayouts
+): TracksideLayout {
   const { samples } = circuit;
   const n = samples.length;
-  const safety = buildSafetyLayout(circuit);
-  const arch = buildArchitectureLayout(circuit);
+  const safety = prebuilt?.safety ?? buildSafetyLayout(circuit);
+  const arch = prebuilt?.arch ?? buildArchitectureLayout(circuit);
   const buildings = [
     arch.pitGarage,
     arch.raceControl,

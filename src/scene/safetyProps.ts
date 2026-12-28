@@ -11,6 +11,7 @@ import {
   type SafetyLayout,
 } from './safetyMath';
 import type { SafetyTextureSet } from './safetyTextures';
+import { batchStaticMeshes } from './meshBatch';
 
 export interface Step2BuildResult {
   group: THREE.Group;
@@ -121,7 +122,7 @@ function createKerbMeshes(
 
   // Instanced beveled sausage apex curbs
   if (sausageMatrices.length > 0) {
-    const sGeo = new THREE.CapsuleGeometry(0.45, 0.6, 4, 10);
+    const sGeo = new THREE.CapsuleGeometry(0.45, 0.6, 2, 8);
     sGeo.rotateX(Math.PI / 2);
     const sMat = new THREE.MeshStandardMaterial({
       color: 0xd99b26,
@@ -556,7 +557,7 @@ function createTireBarrierStacks(
   }
 
   if (tireMatrices.length > 0) {
-    const tGeo = new THREE.TorusGeometry(0.42, 0.17, 7, 14);
+    const tGeo = new THREE.TorusGeometry(0.42, 0.17, 5, 10);
     const tInst = new THREE.InstancedMesh(tGeo, tireMat, tireMatrices.length);
     tInst.name = 'StackedBarrierTires';
     tireMatrices.forEach((m, i) => tInst.setMatrixAt(i, m));
@@ -710,6 +711,8 @@ function createBrakingBoards(
   const boardGeo = new THREE.BoxGeometry(1.12, 1.38, 0.08);
   geometries.push(postGeo, footGeo, boardGeo);
 
+  const faceMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
   for (const spec of layout.brakingBoards) {
     const s = circuit.samples[spec.sampleIndex];
     const lat = spec.side * spec.lateralOffset;
@@ -734,14 +737,18 @@ function createBrakingBoards(
       stand.add(p);
     }
 
-    const faceTex = textures.brakingBoards[spec.distanceLabel];
-    const faceMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: faceTex,
-      roughness: 0.62,
-      metalness: 0.05,
-    });
-    materials.push(faceMat);
+    let faceMat = faceMatCache.get(spec.distanceLabel);
+    if (!faceMat) {
+      const faceTex = textures.brakingBoards[spec.distanceLabel];
+      faceMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: faceTex,
+        roughness: 0.62,
+        metalness: 0.05,
+      });
+      faceMatCache.set(spec.distanceLabel, faceMat);
+      materials.push(faceMat);
+    }
 
     const board = new THREE.Mesh(boardGeo, [
       frameMat,
@@ -788,11 +795,12 @@ function createMarshalPosts(
   const plinthGeo = new THREE.BoxGeometry(3.4, 0.5, 2.8);
   const legGeo = new THREE.BoxGeometry(0.14, 2.65, 0.14);
   const wallGeo = new THREE.BoxGeometry(3.0, 1.05, 0.12);
+  const sideWallGeo = new THREE.BoxGeometry(0.12, 1.05, 2.2);
   const roofGeo = new THREE.BoxGeometry(3.7, 0.14, 3.1);
   const extGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.62, 10);
   const panelGeo = new THREE.BoxGeometry(0.85, 0.65, 0.14);
   const screenGeo = new THREE.PlaneGeometry(0.68, 0.48);
-  geometries.push(plinthGeo, legGeo, wallGeo, roofGeo, extGeo, panelGeo, screenGeo);
+  geometries.push(plinthGeo, legGeo, wallGeo, sideWallGeo, roofGeo, extGeo, panelGeo, screenGeo);
 
   for (const spec of layout.marshalPosts) {
     const s = circuit.samples[spec.sampleIndex];
@@ -835,16 +843,14 @@ function createMarshalPosts(
     frontWall.receiveShadow = true;
     post.add(frontWall);
 
-    const sideLeft = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 2.2), claddingMat);
+    const sideLeft = new THREE.Mesh(sideWallGeo, claddingMat);
     sideLeft.position.set(-1.42, 1.02, 0);
     sideLeft.castShadow = true;
-    geometries.push(sideLeft.geometry);
     post.add(sideLeft);
 
-    const sideRight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.05, 2.2), claddingMat);
+    const sideRight = new THREE.Mesh(sideWallGeo, claddingMat);
     sideRight.position.set(1.42, 1.02, 0);
     sideRight.castShadow = true;
-    geometries.push(sideRight.geometry);
     post.add(sideRight);
 
     // Sloped canopy roof overhang
@@ -903,6 +909,9 @@ export function buildStep2Safety(
     createMarshalPosts(circuit, layout, geometries, materials)
   );
 
+  // Merge repeated static single-material safety meshes (braking stands, marshal posts, kerbs, rails)
+  batchStaticMeshes(group, geometries);
+
   void _mat4;
 
   return {
@@ -911,8 +920,8 @@ export function buildStep2Safety(
     materials,
     geometries,
     dispose: () => {
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
+      new Set(geometries).forEach((g) => g.dispose());
+      new Set(materials).forEach((m) => m.dispose());
     },
   };
 }

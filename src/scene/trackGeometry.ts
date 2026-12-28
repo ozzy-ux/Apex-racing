@@ -364,23 +364,28 @@ function buildPitLaneAndApron(
   geometries.push(pitGeo);
   materials.push(pitMat);
 
-  // Flat service paddock asphalt apron on north side of pit lane with world-scaled tiling UVs (no blur/stretch!)
-  const apronMap = textures.asphaltMap.clone();
-  const apronRough = textures.asphaltRoughness.clone();
-  const apronBump = textures.asphaltBump.clone();
-  for (const t of [apronMap, apronRough, apronBump]) {
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(20, 3);
-    t.needsUpdate = true;
-  }
-
+  // Flat service paddock asphalt apron on north side of pit lane with world-scaled UVs (no texture clone!)
   const apronGeo = new THREE.BoxGeometry(178, 0.42, 26);
+  const apronUv = apronGeo.attributes.uv as THREE.BufferAttribute;
+  const apronNorm = apronGeo.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < apronUv.count; i++) {
+    const ny = Math.abs(apronNorm.getY(i));
+    const nx = Math.abs(apronNorm.getX(i));
+    if (ny > 0.5) {
+      apronUv.setXY(i, apronUv.getX(i) * 20, apronUv.getY(i) * 3);
+    } else if (nx > 0.5) {
+      apronUv.setXY(i, apronUv.getX(i) * 3, apronUv.getY(i) * 0.1);
+    } else {
+      apronUv.setXY(i, apronUv.getX(i) * 20, apronUv.getY(i) * 0.1);
+    }
+  }
+  apronUv.needsUpdate = true;
+
   const apronMat = new THREE.MeshStandardMaterial({
     color: 0xc8cbd0,
-    map: apronMap,
-    roughnessMap: apronRough,
-    bumpMap: apronBump,
+    map: textures.asphaltMap,
+    roughnessMap: textures.asphaltRoughness,
+    bumpMap: textures.asphaltBump,
     bumpScale: 0.035,
     roughness: 0.95,
     metalness: 0.02,
@@ -390,7 +395,6 @@ function buildPitLaneAndApron(
   // Top face sits at y = 2.005 (smooth 1.5 cm lip next to pit lane y = 2.020)
   apronMesh.position.set(2, 1.795, 51.4);
   apronMesh.receiveShadow = true;
-  apronMesh.userData.clonedMaps = [apronMap, apronRough, apronBump];
   meshes.push(apronMesh);
   geometries.push(apronGeo);
   materials.push(apronMat);
@@ -717,20 +721,20 @@ function buildTerrainLayer(
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
 
-  // Slightly scale texture repeat on huge outer skirt so grain feels proportional
-  const mapClone = isOuterSkirt ? textures.grassMap.clone() : textures.grassMap;
-  const bumpClone = isOuterSkirt ? textures.grassBump.clone() : textures.grassBump;
+  // Scale UVs on outer skirt instead of cloning textures (shared grass textures repeat 28x28)
   if (isOuterSkirt) {
-    mapClone.repeat.set(64, 64);
-    bumpClone.repeat.set(64, 64);
-    mapClone.needsUpdate = true;
-    bumpClone.needsUpdate = true;
+    const uvAttr = geometry.attributes.uv as THREE.BufferAttribute;
+    const uvScale = 64 / 28;
+    for (let i = 0; i < uvAttr.count; i++) {
+      uvAttr.setXY(i, uvAttr.getX(i) * uvScale, uvAttr.getY(i) * uvScale);
+    }
+    uvAttr.needsUpdate = true;
   }
 
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: mapClone,
-    bumpMap: bumpClone,
+    map: textures.grassMap,
+    bumpMap: textures.grassBump,
     bumpScale: isOuterSkirt ? 0.08 : 0.14,
     roughnessMap: textures.grassRoughness,
     roughness: 0.96,
@@ -758,15 +762,15 @@ export function buildStep1Circuit(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  // 1. High-resolution inner circuit terrain + seamless outer mountain valley skirt
+  // 1. Detailed inner circuit terrain + seamless outer mountain valley skirt
   const innerTerrain = buildTerrainLayer(
     circuit,
     textures,
     'InnerCircuitTerrain',
     800,
     620,
-    210,
-    170,
+    168,
+    132,
     0,
     false
   );
@@ -776,8 +780,8 @@ export function buildStep1Circuit(
     'OuterValleyMountains',
     2600,
     2600,
-    110,
-    110,
+    78,
+    78,
     -0.25,
     true
   );
@@ -824,13 +828,6 @@ export function buildStep1Circuit(
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      // Dispose cloned outer terrain & paddock apron textures
-      const outerMat = outerTerrain.material as THREE.MeshStandardMaterial;
-      if (outerMat.map && outerMat.map !== textures.grassMap) outerMat.map.dispose();
-      if (outerMat.bumpMap && outerMat.bumpMap !== textures.grassBump) outerMat.bumpMap.dispose();
-      const apron = pit.meshes.find((m) => m.name === 'PaddockApron');
-      const clonedApronMaps = apron?.userData.clonedMaps as THREE.Texture[] | undefined;
-      clonedApronMaps?.forEach((t) => t.dispose());
     },
   };
 }

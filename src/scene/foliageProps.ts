@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CircuitData } from './trackMath';
-import { buildFoliageLayout, type FoliageLayout } from './foliageMath';
+import { buildFoliageLayout, type FoliageLayout, type FoliagePrebuiltLayouts } from './foliageMath';
 import type { FoliageTextureSet } from './foliageTextures';
 
 export interface Step5BuildResult {
@@ -108,7 +108,7 @@ function createCrossedTreeCardGeometry(
 ): THREE.BufferGeometry {
   const planes: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 3; i++) {
-    const p = new THREE.PlaneGeometry(width, height, 1, 2);
+    const p = new THREE.PlaneGeometry(width, height, 1, 1);
     p.translate(0, height * 0.5, 0);
     if (tiltOut !== 0) {
       p.rotateX(tiltOut);
@@ -128,7 +128,7 @@ function createCrossedTreeCardGeometry(
  * and fans outward along +Z. Used to dress hero 3D pine trunks with airy layered needles!
  */
 function createCurvedBoughCard(width: number, length: number, droop: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(width, length, 2, 3);
+  const g = new THREE.PlaneGeometry(width, length, 1, 2);
   // Rotate flat into XZ plane so stem (bottom of texture, v=0) sits at origin and tips fan toward +Z
   g.translate(0, length * 0.5, 0);
   g.rotateX(Math.PI / 2);
@@ -273,7 +273,7 @@ function createGrassTuftGeometry(): THREE.BufferGeometry {
 }
 
 function createRockGeometry(): THREE.BufferGeometry {
-  const ico = new THREE.IcosahedronGeometry(1.0, 2);
+  const ico = new THREE.IcosahedronGeometry(1.0, 1);
   const pos = ico.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -301,12 +301,13 @@ function createRockGeometry(): THREE.BufferGeometry {
  */
 export function buildStep5Foliage(
   circuit: CircuitData,
-  tex: FoliageTextureSet
+  tex: FoliageTextureSet,
+  prebuilt?: FoliagePrebuiltLayouts
 ): Step5BuildResult {
   const group = new THREE.Group();
   group.name = 'ApexValley_Step5_Foliage';
 
-  const layout = buildFoliageLayout(circuit);
+  const layout = buildFoliageLayout(circuit, prebuilt);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
@@ -389,7 +390,8 @@ export function buildStep5Foliage(
     trunks.castShadow = true;
     cores.castShadow = true;
     cores.receiveShadow = true;
-    skirts.castShadow = true;
+    // Trunk + crossed core already cast the full pine silhouette shadow
+    skirts.castShadow = false;
     skirts.receiveShadow = true;
 
     heroPines.forEach((p, i) => {
@@ -424,7 +426,8 @@ export function buildStep5Foliage(
   if (farPines.length > 0) {
     const pineCards = new THREE.InstancedMesh(pineCardGeo, pineTreeMat, farPines.length);
     pineCards.name = 'HillsidePine_CrossedCards';
-    pineCards.castShadow = true;
+    // Far hillside pines lie mostly outside the main track shadow frustum
+    pineCards.castShadow = false;
     pineCards.receiveShadow = true;
 
     farPines.forEach((p, i) => {
@@ -544,7 +547,7 @@ export function buildStep5Foliage(
   geometries.push(bushCardGeo);
   const bushes = new THREE.InstancedMesh(bushCardGeo, bushMat, layout.bushes.length);
   bushes.name = 'Trackside_Bushes';
-  bushes.castShadow = true;
+  bushes.castShadow = false;
   bushes.receiveShadow = true;
   layout.bushes.forEach((b, i) => {
     _dummy.position.set(b.x, b.y - 0.08, b.z);

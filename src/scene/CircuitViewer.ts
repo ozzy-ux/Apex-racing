@@ -83,6 +83,17 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+function detectMobileDevice(): boolean {
+  try {
+    const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const narrowTouch =
+      Math.min(window.innerWidth, window.innerHeight) <= 900 && navigator.maxTouchPoints > 0;
+    return coarsePointer || narrowTouch;
+  } catch {
+    return false;
+  }
+}
+
 export class CircuitViewer {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -134,10 +145,14 @@ export class CircuitViewer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.82;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    const isMobile = detectMobileDevice();
+    const maxPixelRatio = this.isSoftwareGl ? 1 : isMobile ? 1.25 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.domElement.setAttribute('data-testid', 'circuit-canvas');
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -189,7 +204,10 @@ export class CircuitViewer {
     this.scene.add(this.step3.group);
 
     this.tracksideTextures = createTracksideTextures(maxAniso);
-    this.step4 = buildStep4Trackside(circuit, this.tracksideTextures);
+    this.step4 = buildStep4Trackside(circuit, this.tracksideTextures, {
+      safety: this.step2.layout,
+      arch: this.step3.layout,
+    });
     this.scene.add(this.step4.group);
 
     container.dataset.foliageReady = 'false';
@@ -199,10 +217,15 @@ export class CircuitViewer {
       () => this.requestRender(),
       () => {
         container.dataset.foliageReady = 'true';
+        this.renderer.shadowMap.needsUpdate = true;
         this.requestRender();
       }
     );
-    this.step5 = buildStep5Foliage(circuit, this.foliageTextures);
+    this.step5 = buildStep5Foliage(circuit, this.foliageTextures, {
+      safety: this.step2.layout,
+      arch: this.step3.layout,
+      trackside: this.step4.layout,
+    });
     this.scene.add(this.step5.group);
 
     // Pre-warm shaders on GPU devices
@@ -243,6 +266,7 @@ export class CircuitViewer {
     const glowStrength = mood === 'dusk' ? 1.0 : mood === 'golden' ? 0.35 : 0.0;
     this.step3.setDuskGlow(glowStrength);
     this.step4.setDuskGlow(glowStrength);
+    this.renderer.shadowMap.needsUpdate = true;
     this.requestRender();
   }
 

@@ -150,17 +150,26 @@ const BUSH_PALETTE = [0xe8efe2, 0xf2f5ec, 0xdce6d6, 0xedf2e3, 0xe2e8d4];
 const TUFT_PALETTE = [0x596e35, 0x67793a, 0x73803f, 0x4c6230, 0x808142];
 const ROCK_PALETTE = [0x787b7d, 0x6a6e72, 0x868580, 0x5f6368, 0x7e7a72];
 
+export interface FoliagePrebuiltLayouts {
+  safety?: ReturnType<typeof buildSafetyLayout>;
+  arch?: ReturnType<typeof buildArchitectureLayout>;
+  trackside?: ReturnType<typeof buildTracksideLayout>;
+}
+
 /**
  * Generates deterministic, clearance-safe placements for Step 5 natural foliage:
  * multi-species 3D conifers, broadleaf trees, shrubs, barrier-seam grass tufts, and rocks.
  */
-export function buildFoliageLayout(circuit: CircuitData): FoliageLayout {
+export function buildFoliageLayout(
+  circuit: CircuitData,
+  prebuilt?: FoliagePrebuiltLayouts
+): FoliageLayout {
   const rng = mulberry32(42026);
   const { samples } = circuit;
   const n = samples.length;
-  const safety = buildSafetyLayout(circuit);
-  const arch = buildArchitectureLayout(circuit);
-  const trackside = buildTracksideLayout(circuit);
+  const safety = prebuilt?.safety ?? buildSafetyLayout(circuit);
+  const arch = prebuilt?.arch ?? buildArchitectureLayout(circuit);
+  const trackside = prebuilt?.trackside ?? buildTracksideLayout(circuit, { safety, arch });
   const buildings = [
     arch.pitGarage,
     arch.raceControl,
