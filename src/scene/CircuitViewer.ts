@@ -164,7 +164,11 @@ export class CircuitViewer {
   private onControlsChange: () => void;
   private onWindowResize: () => void;
 
-  constructor(container: HTMLElement, onHudUpdate?: (hud: CarHudSnapshot) => void) {
+  constructor(
+    container: HTMLElement,
+    onHudUpdate?: (hud: CarHudSnapshot) => void,
+    onReady?: () => void
+  ) {
     this.hudCallback = onHudUpdate;
     this.container = container;
     this.isSoftwareGl = detectSoftwareGl();
@@ -226,6 +230,21 @@ export class CircuitViewer {
     };
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+
+    // Kick off WebP foliage downloads immediately in parallel with synchronous Steps 1-4 builds
+    container.dataset.foliageReady = 'false';
+    container.dataset.foliageRendered = 'false';
+    this.foliageTextures = createFoliageTextures(
+      maxAniso,
+      () => this.requestRender(),
+      () => {
+        container.dataset.foliageReady = 'true';
+        this.renderer.shadowMap.needsUpdate = true;
+        this.requestRender();
+        onReady?.();
+      }
+    );
+
     this.textures = createProceduralTextures(maxAniso);
     this.step1 = buildStep1Circuit(circuit, this.textures);
     this.scene.add(this.step1.group);
@@ -245,17 +264,6 @@ export class CircuitViewer {
     });
     this.scene.add(this.step4.group);
 
-    container.dataset.foliageReady = 'false';
-    container.dataset.foliageRendered = 'false';
-    this.foliageTextures = createFoliageTextures(
-      maxAniso,
-      () => this.requestRender(),
-      () => {
-        container.dataset.foliageReady = 'true';
-        this.renderer.shadowMap.needsUpdate = true;
-        this.requestRender();
-      }
-    );
     this.step5 = buildStep5Foliage(circuit, this.foliageTextures, {
       safety: this.step2.layout,
       arch: this.step3.layout,

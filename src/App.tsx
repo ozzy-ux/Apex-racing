@@ -48,6 +48,7 @@ export default function App() {
   const [hud, setHud] = useState<CarHudSnapshot | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
 
   const handleToggleFullscreen = useCallback(async () => {
     const doc = document as Document & {
@@ -144,7 +145,12 @@ export default function App() {
     const el = mountRef.current;
     if (!el) return;
 
-    const viewer = new CircuitViewer(el, (nextHud) => setHud(nextHud));
+    const viewer = new CircuitViewer(
+      el,
+      (nextHud) => setHud(nextHud),
+      () => setSceneReady(true)
+    );
+    const readyTimer = window.setTimeout(() => setSceneReady(true), 3500);
     viewerRef.current = viewer;
     setStats(viewer.getStats());
 
@@ -248,6 +254,7 @@ export default function App() {
     window.addEventListener('blur', clearInputs);
 
     return () => {
+      window.clearTimeout(readyTimer);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearInputs);
@@ -399,6 +406,26 @@ export default function App() {
           />
         </>
       )}
+
+      {/* Brief loading curtain until foliage WebP textures finish */}
+      <div
+        className={`fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#0e1116] transition-opacity duration-300 ${
+          sceneReady ? 'pointer-events-none opacity-0' : 'opacity-100'
+        }`}
+        aria-hidden={sceneReady}
+      >
+        <div className="flex flex-col items-center gap-3">
+          <div className="text-sm font-semibold tracking-wider text-white">
+            Apex Valley Circuit
+          </div>
+          <div className="h-1 w-36 overflow-hidden rounded-sm bg-white/10">
+            <div className="h-full w-1/2 animate-pulse rounded-sm bg-[#d94b38]" />
+          </div>
+          <span className="font-mono-tech text-[10px] uppercase tracking-widest text-zinc-400">
+            Loading track &amp; foliage
+          </span>
+        </div>
+      </div>
 
       {/* Portrait mobile rotate guidance */}
       <RotatePrompt />

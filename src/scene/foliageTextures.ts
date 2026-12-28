@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import pineTreeUrl from '../assets/images/pine_tree.png';
-import oakTreeUrl from '../assets/images/oak_tree.png';
-import autumnTreeUrl from '../assets/images/autumn_tree.png';
-import pineBoughUrl from '../assets/images/pine_bough.png';
-import oakBranchUrl from '../assets/images/oak_branch.png';
-import bushShrubUrl from '../assets/images/bush_shrub.png';
+import pineTreeUrl from '../assets/images/pine_tree.webp';
+import oakTreeUrl from '../assets/images/oak_tree.webp';
+import autumnTreeUrl from '../assets/images/autumn_tree.webp';
+import pineBoughUrl from '../assets/images/pine_bough.webp';
+import oakBranchUrl from '../assets/images/oak_branch.webp';
+import bushShrubUrl from '../assets/images/bush_shrub.webp';
 
 export type CutoutTextureKey =
   | 'pineTreeMap'
@@ -40,38 +40,35 @@ interface RawMipLevel {
  * Dilates RGB from opaque edge pixels into adjacent transparent (a === 0) pixels
  * so bilinear filtering never bleeds dark background colors onto leaf edges.
  */
-function bleedTransparentRgb(data: Uint8Array, w: number, h: number, passes = 3): void {
-  const scratch = new Uint8Array(data.length);
-  for (let pass = 0; pass < passes; pass++) {
-    scratch.set(data);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        if (scratch[i + 3] > 0) continue;
-        let rSum = 0;
-        let gSum = 0;
-        let bSum = 0;
-        let count = 0;
-        for (let dy = -1; dy <= 1; dy++) {
-          const ny = y + dy;
-          if (ny < 0 || ny >= h) continue;
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = x + dx;
-            if (nx < 0 || nx >= w) continue;
-            const ni = (ny * w + nx) * 4;
-            if (scratch[ni + 3] > 8) {
-              rSum += scratch[ni];
-              gSum += scratch[ni + 1];
-              bSum += scratch[ni + 2];
-              count++;
-            }
-          }
+function bleedTransparentRgb(data: Uint8Array, w: number, h: number): void {
+  const scratch = new Uint8Array(data);
+  const dirs = [-4, 4, -w * 4, w * 4];
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      const i = rowOff + x * 4;
+      if (scratch[i + 3] > 0) continue;
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let count = 0;
+      for (let d = 0; d < 4; d++) {
+        if (d === 0 && x === 0) continue;
+        if (d === 1 && x === w - 1) continue;
+        if (d === 2 && y === 0) continue;
+        if (d === 3 && y === h - 1) continue;
+        const ni = i + dirs[d];
+        if (scratch[ni + 3] > 8) {
+          rSum += scratch[ni];
+          gSum += scratch[ni + 1];
+          bSum += scratch[ni + 2];
+          count++;
         }
-        if (count > 0) {
-          data[i] = Math.round(rSum / count);
-          data[i + 1] = Math.round(gSum / count);
-          data[i + 2] = Math.round(bSum / count);
-        }
+      }
+      if (count > 0) {
+        data[i] = (rSum / count) | 0;
+        data[i + 1] = (gSum / count) | 0;
+        data[i + 2] = (bSum / count) | 0;
       }
     }
   }
@@ -95,7 +92,7 @@ export function buildCoveragePreservingMipmaps(
     const dstOff = y * rowBytes;
     base.set(topDownRgba.subarray(srcOff, srcOff + rowBytes), dstOff);
   }
-  bleedTransparentRgb(base, size, size, 3);
+  bleedTransparentRgb(base, size, size);
 
   const threshold = alphaTest * 255;
   let baseOpaque = 0;
