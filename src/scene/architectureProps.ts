@@ -7,6 +7,7 @@ import {
 } from './architectureMath';
 import type { ArchTextureSet } from './architectureTextures';
 import { batchStaticMeshes } from './meshBatch';
+import { remapGeometryUvToRect } from './atlas';
 
 export interface Step3BuildResult {
   group: THREE.Group;
@@ -31,6 +32,7 @@ interface SharedArchMats {
   darkFrame: THREE.MeshStandardMaterial;
   redAccent: THREE.MeshStandardMaterial;
   startLightRed: THREE.MeshStandardMaterial;
+  signage: THREE.MeshStandardMaterial;
 }
 
 function buildPitGarageComplex(
@@ -158,23 +160,17 @@ function buildPitGarageComplex(
     }
   }
 
-  // Team branding header fascia across pairs of bays (6 original fictional teams)
-  const headerGeo = new THREE.BoxGeometry(baySpacing * 2 - 0.18, 1.32, 0.42);
-  geometries.push(headerGeo);
+  // Team branding header fascia across pairs of bays (6 original fictional teams sharing signage atlas)
   for (let p = 0; p < 6; p++) {
-    const faceMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: tex.garageHeaderAtlas[p],
-      roughness: 0.48,
-      metalness: 0.22,
-    });
-    materials.push(faceMat);
+    const headerGeo = new THREE.BoxGeometry(baySpacing * 2 - 0.18, 1.32, 0.42);
+    remapGeometryUvToRect(headerGeo, tex.signageRects.garageHeaders[p], [4]);
+    geometries.push(headerGeo);
     const hdr = new THREE.Mesh(headerGeo, [
       mats.darkFrame,
       mats.darkFrame,
       mats.darkFrame,
       mats.darkFrame,
-      faceMat,
+      mats.signage,
       mats.darkFrame,
     ]);
     hdr.position.set(-W * 0.5 + 1.2 + (p * 2 + 1) * baySpacing, 4.78, D * 0.5 + 0.05);
@@ -339,20 +335,14 @@ function buildRaceControlTower(
 
   // Crisp "RACE CONTROL" fascia board overlooking main straight
   const signGeo = new THREE.BoxGeometry(12.2, 2.3, 0.4);
-  const signMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: tex.raceControlSignMap,
-    roughness: 0.45,
-    metalness: 0.25,
-  });
-  materials.push(signMat);
+  remapGeometryUvToRect(signGeo, tex.signageRects.raceControlSign, [4, 5]);
   const sign = new THREE.Mesh(signGeo, [
     mats.darkFrame,
     mats.darkFrame,
     mats.darkFrame,
     mats.darkFrame,
-    signMat,
-    signMat,
+    mats.signage,
+    mats.signage,
   ]);
   sign.position.set(1.2, 20.6, 9.0);
   sign.castShadow = true;
@@ -472,16 +462,10 @@ function buildStartFinishGantry(
 
   // Double-sided iconic "APEX VALLEY" banner board facing oncoming starting grid & straight
   const bannerGeo = new THREE.BoxGeometry(0.32, 2.55, span - 1.4);
-  const bannerMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: tex.gantryBannerMap,
-    roughness: 0.42,
-    metalness: 0.18,
-  });
-  materials.push(bannerMat);
+  remapGeometryUvToRect(bannerGeo, tex.signageRects.gantryBanner, [0, 1]);
   const banner = new THREE.Mesh(bannerGeo, [
-    bannerMat,
-    bannerMat,
+    mats.signage,
+    mats.signage,
     mats.darkFrame,
     mats.darkFrame,
     mats.darkFrame,
@@ -764,17 +748,11 @@ function buildFootbridge(
 
   // Branded fascia plates hanging on both sides of the crossover bridge
   const fasciaGeo = new THREE.BoxGeometry(0.28, 1.55, span - 3.6);
-  const fasciaMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: tex.bridgeFasciaMap,
-    roughness: 0.42,
-    metalness: 0.16,
-  });
-  materials.push(fasciaMat);
+  remapGeometryUvToRect(fasciaGeo, tex.signageRects.bridgeFascia, [0, 1]);
   for (const fx of [-2.02, 2.02]) {
     const f = new THREE.Mesh(fasciaGeo, [
-      fasciaMat,
-      fasciaMat,
+      mats.signage,
+      mats.signage,
       mats.darkFrame,
       mats.darkFrame,
       mats.darkFrame,
@@ -889,6 +867,12 @@ export function buildStep3Architecture(
       emissive: 0xff2b20,
       emissiveIntensity: 1.4,
       roughness: 0.2,
+    }),
+    signage: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex.signageAtlasMap,
+      roughness: 0.45,
+      metalness: 0.22,
     }),
   };
 

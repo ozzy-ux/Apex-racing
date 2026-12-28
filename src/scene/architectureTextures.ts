@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawTileWithBleed, type AtlasUvRect } from './atlas';
 
 function createRng(seed: number): () => number {
   let a = seed >>> 0;
@@ -33,6 +34,13 @@ function finishTex(
   return t;
 }
 
+export interface ArchSignageRects {
+  gantryBanner: AtlasUvRect;
+  bridgeFascia: AtlasUvRect;
+  raceControlSign: AtlasUvRect;
+  garageHeaders: AtlasUvRect[];
+}
+
 export interface ArchTextureSet {
   concretePanelMap: THREE.CanvasTexture;
   concretePanelBump: THREE.CanvasTexture;
@@ -40,12 +48,10 @@ export interface ArchTextureSet {
   claddingBump: THREE.CanvasTexture;
   shutterMap: THREE.CanvasTexture;
   shutterBump: THREE.CanvasTexture;
-  gantryBannerMap: THREE.CanvasTexture;
-  raceControlSignMap: THREE.CanvasTexture;
-  garageHeaderAtlas: THREE.CanvasTexture[];
+  signageAtlasMap: THREE.CanvasTexture;
+  signageRects: ArchSignageRects;
   corrugatedRoofMap: THREE.CanvasTexture;
   corrugatedRoofBump: THREE.CanvasTexture;
-  bridgeFasciaMap: THREE.CanvasTexture;
   glassGridMap: THREE.CanvasTexture;
   dispose: () => void;
 }
@@ -180,7 +186,7 @@ export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
     { num: '09–10', name: 'VALKYRIE ENG', accent: '#6b7c93' },
     { num: '11–12', name: 'ALPINE WORKS', accent: '#a84432' },
   ];
-  const garageHeaderAtlas = teamDefs.map((team) => {
+  const garageHeaderCanvases = teamDefs.map((team) => {
     const [tc, tCtx] = makeCanvas(512, 96);
     tCtx.fillStyle = '#14171d';
     tCtx.fillRect(0, 0, 512, 96);
@@ -196,7 +202,7 @@ export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
     tCtx.font = '600 22px "JetBrains Mono", monospace';
     tCtx.textAlign = 'right';
     tCtx.fillText(`BAY ${team.num}`, 488, 46);
-    return finishTex(tc, true, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+    return tc;
   });
 
   // 7. CORRUGATED GRANDSTAND ROOF METAL (256x256)
@@ -245,17 +251,77 @@ export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
   glCtx.lineTo(128, 256);
   glCtx.stroke();
 
+  // Pack all 9 architectural signage plates into one 1024x1024 POT atlas with 8px bleed gutters
+  const pad = 8;
+  const atlasSize = 1024;
+  const [sgC, sgCtx] = makeCanvas(atlasSize, atlasSize);
+  sgCtx.fillStyle = '#14171d';
+  sgCtx.fillRect(0, 0, atlasSize, atlasSize);
+  const fitTile = (src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement => {
+    const [out, octx] = makeCanvas(w, h);
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(src, 0, 0, w, h);
+    return out;
+  };
+  const signageRects: ArchSignageRects = {
+    gantryBanner: drawTileWithBleed(
+      sgCtx,
+      fitTile(gbC, 1024 - pad * 2, 192 - pad * 2),
+      pad,
+      pad,
+      pad,
+      atlasSize,
+      atlasSize
+    ),
+    bridgeFascia: drawTileWithBleed(
+      sgCtx,
+      fitTile(bfC, 1024 - pad * 2, 160 - pad * 2),
+      pad,
+      192 + pad,
+      pad,
+      atlasSize,
+      atlasSize
+    ),
+    raceControlSign: drawTileWithBleed(
+      sgCtx,
+      fitTile(rcC, 512 - pad * 2, 128 - pad * 2),
+      pad,
+      352 + pad,
+      pad,
+      atlasSize,
+      atlasSize
+    ),
+    garageHeaders: garageHeaderCanvases.map((hc, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      return drawTileWithBleed(
+        sgCtx,
+        fitTile(hc, 512 - pad * 2, 96 - pad * 2),
+        col * 512 + pad,
+        480 + row * 96 + pad,
+        pad,
+        atlasSize,
+        atlasSize
+      );
+    }),
+  };
+  const signageAtlasMap = finishTex(
+    sgC,
+    true,
+    aniso,
+    THREE.ClampToEdgeWrapping,
+    THREE.ClampToEdgeWrapping
+  );
+
   const concretePanelMap = finishTex(cpC, true, aniso);
   const concretePanelBump = finishTex(cpB, false, aniso);
   const claddingMap = finishTex(clC, true, aniso);
   const claddingBump = finishTex(clB, false, aniso);
   const shutterMap = finishTex(shC, true, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
   const shutterBump = finishTex(shB, false, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
-  const gantryBannerMap = finishTex(gbC, true, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
-  const raceControlSignMap = finishTex(rcC, true, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
   const corrugatedRoofMap = finishTex(rfC, true, aniso);
   const corrugatedRoofBump = finishTex(rfB, false, aniso);
-  const bridgeFasciaMap = finishTex(bfC, true, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
   const glassGridMap = finishTex(glC, true, aniso);
 
   const list = [
@@ -265,13 +331,10 @@ export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
     claddingBump,
     shutterMap,
     shutterBump,
-    gantryBannerMap,
-    raceControlSignMap,
+    signageAtlasMap,
     corrugatedRoofMap,
     corrugatedRoofBump,
-    bridgeFasciaMap,
     glassGridMap,
-    ...garageHeaderAtlas,
   ];
 
   return {
@@ -281,12 +344,10 @@ export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
     claddingBump,
     shutterMap,
     shutterBump,
-    gantryBannerMap,
-    raceControlSignMap,
-    garageHeaderAtlas,
+    signageAtlasMap,
+    signageRects,
     corrugatedRoofMap,
     corrugatedRoofBump,
-    bridgeFasciaMap,
     glassGridMap,
     dispose: () => list.forEach((t) => t.dispose()),
   };

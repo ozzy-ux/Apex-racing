@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { drawTileWithBleed, type AtlasUvRect } from './atlas';
 
 export interface TracksideTextureSet {
-  sponsorMaps: THREE.CanvasTexture[];
+  sponsorAtlasMap: THREE.CanvasTexture;
+  sponsorAtlasRects: AtlasUvRect[];
   timingPylonMap: THREE.CanvasTexture;
-  flagMaps: THREE.CanvasTexture[];
+  flagAtlasMap: THREE.CanvasTexture;
+  flagAtlasRects: AtlasUvRect[];
   windsockMap: THREE.CanvasTexture;
   ledMatrixMap: THREE.CanvasTexture;
   dispose: () => void;
@@ -53,7 +56,15 @@ const BRANDS: BrandSpec[] = [
   { name: 'VELOCITY LIVE', sub: 'GLOBAL BROADCAST', bg: '#1e1c24', accent: '#e04f5f', fg: '#ffffff', stripe: '#f4a261' },
 ];
 
-function createSponsorTexture(brand: BrandSpec, maxAniso: number): THREE.CanvasTexture {
+function fitTile(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
+  const [out, octx] = makeCanvas(w, h);
+  octx.imageSmoothingEnabled = true;
+  octx.imageSmoothingQuality = 'high';
+  octx.drawImage(src, 0, 0, w, h);
+  return out;
+}
+
+function createSponsorCanvas(brand: BrandSpec): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(1024, 256);
 
   // Subtle matte panel background
@@ -114,7 +125,7 @@ function createSponsorTexture(brand: BrandSpec, maxAniso: number): THREE.CanvasT
   ctx.font = '600 24px "JetBrains Mono", monospace';
   ctx.fillText(brand.sub, 520, 186);
 
-  return finalizeColorTex(c, maxAniso);
+  return c;
 }
 
 function createTimingPylonTexture(maxAniso: number): THREE.CanvasTexture {
@@ -210,7 +221,7 @@ function createTimingPylonTexture(maxAniso: number): THREE.CanvasTexture {
   return finalizeColorTex(c, maxAniso);
 }
 
-function createFlagTexture(designIndex: number, maxAniso: number): THREE.CanvasTexture {
+function createFlagCanvas(designIndex: number): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(512, 320);
 
   if (designIndex === 0) {
@@ -273,7 +284,7 @@ function createFlagTexture(designIndex: number, maxAniso: number): THREE.CanvasT
     ctx.fillRect(x, 0, 2, 320);
   }
 
-  return finalizeColorTex(c, maxAniso);
+  return c;
 }
 
 function createWindsockTexture(maxAniso: number): THREE.CanvasTexture {
@@ -312,22 +323,68 @@ function createLedMatrixTexture(maxAniso: number): THREE.CanvasTexture {
 }
 
 export function createTracksideTextures(maxAniso: number): TracksideTextureSet {
-  const sponsorMaps = BRANDS.map((b) => createSponsorTexture(b, maxAniso));
+  const pad = 8;
+
+  // Pack 8 sponsor boards (2x4 grid, 1024x256 cells) into one 2048x1024 POT atlas
+  const sponsorW = 2048;
+  const sponsorH = 1024;
+  const [spAtlasC, spAtlasCtx] = makeCanvas(sponsorW, sponsorH);
+  spAtlasCtx.fillStyle = '#181c22';
+  spAtlasCtx.fillRect(0, 0, sponsorW, sponsorH);
+  const sponsorAtlasRects: AtlasUvRect[] = BRANDS.map((brand, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const tile = fitTile(createSponsorCanvas(brand), 1024 - pad * 2, 256 - pad * 2);
+    return drawTileWithBleed(
+      spAtlasCtx,
+      tile,
+      col * 1024 + pad,
+      row * 256 + pad,
+      pad,
+      sponsorW,
+      sponsorH
+    );
+  });
+  const sponsorAtlasMap = finalizeColorTex(spAtlasC, maxAniso);
+
+  // Pack 5 flags (2x3 grid, 512x320 cells) into one 1024x1024 POT atlas
+  const flagW = 1024;
+  const flagH = 1024;
+  const [flAtlasC, flAtlasCtx] = makeCanvas(flagW, flagH);
+  flAtlasCtx.fillStyle = '#181c22';
+  flAtlasCtx.fillRect(0, 0, flagW, flagH);
+  const flagAtlasRects: AtlasUvRect[] = [0, 1, 2, 3, 4].map((idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const tile = fitTile(createFlagCanvas(idx), 512 - pad * 2, 320 - pad * 2);
+    return drawTileWithBleed(
+      flAtlasCtx,
+      tile,
+      col * 512 + pad,
+      row * 320 + pad,
+      pad,
+      flagW,
+      flagH
+    );
+  });
+  const flagAtlasMap = finalizeColorTex(flAtlasC, maxAniso);
+
   const timingPylonMap = createTimingPylonTexture(maxAniso);
-  const flagMaps = [0, 1, 2, 3, 4].map((idx) => createFlagTexture(idx, maxAniso));
   const windsockMap = createWindsockTexture(maxAniso);
   const ledMatrixMap = createLedMatrixTexture(maxAniso);
 
   return {
-    sponsorMaps,
+    sponsorAtlasMap,
+    sponsorAtlasRects,
     timingPylonMap,
-    flagMaps,
+    flagAtlasMap,
+    flagAtlasRects,
     windsockMap,
     ledMatrixMap,
     dispose: () => {
-      sponsorMaps.forEach((t) => t.dispose());
+      sponsorAtlasMap.dispose();
       timingPylonMap.dispose();
-      flagMaps.forEach((t) => t.dispose());
+      flagAtlasMap.dispose();
       windsockMap.dispose();
       ledMatrixMap.dispose();
     },

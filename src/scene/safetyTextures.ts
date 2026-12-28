@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawTileWithBleed, type AtlasUvRect } from './atlas';
 
 function createRng(seed: number): () => number {
   let a = seed >>> 0;
@@ -46,7 +47,8 @@ export interface SafetyTextureSet {
   fenceAlpha: THREE.CanvasTexture;
   tireBeltMap: THREE.CanvasTexture;
   tireTreadBump: THREE.CanvasTexture;
-  brakingBoards: Record<'200' | '150' | '100' | '50', THREE.CanvasTexture>;
+  brakingBoardAtlasMap: THREE.CanvasTexture;
+  brakingBoardRects: Record<'200' | '150' | '100' | '50', AtlasUvRect>;
   dispose: () => void;
 }
 
@@ -272,11 +274,16 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
     ttCtx.fillRect(x + 4, 0, 14, 128);
   }
 
-  // 8. BRAKING DISTANCE BOARDS (200 / 150 / 100 / 50)
-  const brakingBoards = {} as Record<'200' | '150' | '100' | '50', THREE.CanvasTexture>;
+  // 8. BRAKING DISTANCE BOARDS (200 / 150 / 100 / 50) packed into one 1024x512 POT atlas
+  const brakingBoardRects = {} as Record<'200' | '150' | '100' | '50', AtlasUvRect>;
   const labels: Array<'200' | '150' | '100' | '50'> = ['200', '150', '100', '50'];
-  const allBoardTex: THREE.CanvasTexture[] = [];
-  for (const label of labels) {
+  const bbPad = 8;
+  const bbAtlasW = 1024;
+  const bbAtlasH = 512;
+  const [bbAtlasC, bbAtlasCtx] = makeCanvas(bbAtlasW, bbAtlasH);
+  bbAtlasCtx.fillStyle = '#ecebe4';
+  bbAtlasCtx.fillRect(0, 0, bbAtlasW, bbAtlasH);
+  labels.forEach((label, idx) => {
     const [bC, bCtx] = makeCanvas(256, 320);
     bCtx.fillStyle = label === '50' ? '#e5be2c' : '#ecebe4';
     bCtx.fillRect(0, 0, 256, 320);
@@ -298,10 +305,27 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
     bCtx.fillStyle = '#4a4d54';
     bCtx.fillText('METERS', 128, 256);
 
-    const tex = finishTex(bC, true, aniso, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
-    brakingBoards[label] = tex;
-    allBoardTex.push(tex);
-  }
+    const [fitC, fitCtx] = makeCanvas(256 - bbPad * 2, 320 - bbPad * 2);
+    fitCtx.imageSmoothingEnabled = true;
+    fitCtx.imageSmoothingQuality = 'high';
+    fitCtx.drawImage(bC, 0, 0, fitC.width, fitC.height);
+    brakingBoardRects[label] = drawTileWithBleed(
+      bbAtlasCtx,
+      fitC,
+      idx * 256 + bbPad,
+      bbPad,
+      bbPad,
+      bbAtlasW,
+      bbAtlasH
+    );
+  });
+  const brakingBoardAtlasMap = finishTex(
+    bbAtlasC,
+    true,
+    aniso,
+    THREE.ClampToEdgeWrapping,
+    THREE.ClampToEdgeWrapping
+  );
 
   const kerbMap = finishTex(kColC, true, aniso);
   const kerbBump = finishTex(kBmpC, false, aniso);
@@ -329,7 +353,7 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
     fenceAlpha,
     tireBeltMap,
     tireTreadBump,
-    ...allBoardTex,
+    brakingBoardAtlasMap,
   ];
 
   return {
@@ -345,7 +369,8 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
     fenceAlpha,
     tireBeltMap,
     tireTreadBump,
-    brakingBoards,
+    brakingBoardAtlasMap,
+    brakingBoardRects,
     dispose: () => list.forEach((t) => t.dispose()),
   };
 }

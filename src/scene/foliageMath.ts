@@ -203,7 +203,7 @@ export function buildFoliageLayout(
 
   // 1. Alpine Pines / Conifers wrapping valley ridges, S-curves backdrop & distant hills
   let pineAttempts = 0;
-  const targetPines = 950;
+  const targetPines = 680;
   while (pines.length < targetPines && pineAttempts < 11000) {
     pineAttempts++;
     // Mix inner-hillside groves & lush outer valley forest rim
@@ -232,7 +232,7 @@ export function buildFoliageLayout(
     if (pit.distance < pit.halfWidth + 8.5) continue;
 
     // Keep trees comfortably spaced (allow slightly denser clusters on outer hills)
-    const minSpace = isOuter ? 6.4 : 7.4;
+    const minSpace = isOuter ? 7.6 : 8.2;
     let tooClose = false;
     for (let i = Math.max(0, pines.length - 160); i < pines.length; i++) {
       if (Math.hypot(x - pines[i].x, z - pines[i].z) < minSpace) {
@@ -259,7 +259,7 @@ export function buildFoliageLayout(
 
   // 2. Broadleaf / Deciduous Trees (lower valley groves, grandstand flanks, paddock edge accents)
   let oakAttempts = 0;
-  const targetOaks = 180;
+  const targetOaks = 130;
   while (broadleafs.length < targetOaks && oakAttempts < 3800) {
     oakAttempts++;
     const x = (rng() - 0.5) * 760;
@@ -340,7 +340,7 @@ export function buildFoliageLayout(
 
   // 3. Bushes / Shrubs tucked at forest edges & trackside banks (never blocking asphalt/gravel!)
   let bushAttempts = 0;
-  while (bushes.length < 310 && bushAttempts < 2800) {
+  while (bushes.length < 220 && bushAttempts < 2800) {
     bushAttempts++;
     const x = (rng() - 0.5) * 760;
     const z = (rng() - 0.5) * 520;
@@ -383,7 +383,7 @@ export function buildFoliageLayout(
   for (let i = 0; i < n; i += 2) {
     const s = samples[i];
     for (const side of [-1, 1] as const) {
-      if (rng() > 0.64) continue;
+      if (rng() > 0.44) continue;
       if (side === -1 && s.position.z > 74 && s.position.x > -168 && s.position.x < 176) continue;
       const barOff = getBarrierOffsetAt(i, side, n, safety.gravelTraps);
       const lat = side * (s.halfWidth + barOff + (rng() < 0.5 ? -0.35 : 0.75));

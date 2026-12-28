@@ -12,6 +12,7 @@ import {
 } from './safetyMath';
 import type { SafetyTextureSet } from './safetyTextures';
 import { batchStaticMeshes } from './meshBatch';
+import { remapGeometryUvToRect } from './atlas';
 
 export interface Step2BuildResult {
   group: THREE.Group;
@@ -711,7 +712,14 @@ function createBrakingBoards(
   const boardGeo = new THREE.BoxGeometry(1.12, 1.38, 0.08);
   geometries.push(postGeo, footGeo, boardGeo);
 
-  const faceMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const faceMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textures.brakingBoardAtlasMap,
+    roughness: 0.62,
+    metalness: 0.05,
+  });
+  materials.push(faceMat);
+  const boardGeoCache = new Map<string, THREE.BoxGeometry>();
 
   for (const spec of layout.brakingBoards) {
     const s = circuit.samples[spec.sampleIndex];
@@ -737,20 +745,15 @@ function createBrakingBoards(
       stand.add(p);
     }
 
-    let faceMat = faceMatCache.get(spec.distanceLabel);
-    if (!faceMat) {
-      const faceTex = textures.brakingBoards[spec.distanceLabel];
-      faceMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: faceTex,
-        roughness: 0.62,
-        metalness: 0.05,
-      });
-      faceMatCache.set(spec.distanceLabel, faceMat);
-      materials.push(faceMat);
+    let labelGeo = boardGeoCache.get(spec.distanceLabel);
+    if (!labelGeo) {
+      labelGeo = boardGeo.clone();
+      remapGeometryUvToRect(labelGeo, textures.brakingBoardRects[spec.distanceLabel], [4, 5]);
+      boardGeoCache.set(spec.distanceLabel, labelGeo);
+      geometries.push(labelGeo);
     }
 
-    const board = new THREE.Mesh(boardGeo, [
+    const board = new THREE.Mesh(labelGeo, [
       frameMat,
       frameMat,
       frameMat,

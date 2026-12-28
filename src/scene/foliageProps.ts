@@ -128,7 +128,7 @@ function createCrossedTreeCardGeometry(
  * and fans outward along +Z. Used to dress hero 3D pine trunks with airy layered needles!
  */
 function createCurvedBoughCard(width: number, length: number, droop: number): THREE.BufferGeometry {
-  const g = new THREE.PlaneGeometry(width, length, 1, 2);
+  const g = new THREE.PlaneGeometry(width, length, 1, 1);
   // Rotate flat into XZ plane so stem (bottom of texture, v=0) sits at origin and tips fan toward +Z
   g.translate(0, length * 0.5, 0);
   g.rotateX(Math.PI / 2);
@@ -146,16 +146,16 @@ function createCurvedBoughCard(width: number, length: number, droop: number): TH
 }
 
 /**
- * Hero Alpine Pine 3D bough skirts: 4 staggered drooping rings of tightly-cropped
+ * Hero Alpine Pine 3D bough skirts: 4 staggered drooping rings of slightly wider
  * pine-bough alpha cards layered around a full crossed-plane spruce core & 3D trunk.
  */
 function createHeroPineBoughSkirtGeometry(): THREE.BufferGeometry {
   const cards: THREE.BufferGeometry[] = [];
   const tiers: Array<{ y: number; count: number; w: number; len: number; droop: number; pitch: number; yawOff: number }> = [
-    { y: 0.16, count: 6, w: 0.72, len: 0.62, droop: 0.18, pitch: 0.24, yawOff: 0.0 },
-    { y: 0.30, count: 6, w: 0.62, len: 0.54, droop: 0.15, pitch: 0.20, yawOff: 0.52 },
-    { y: 0.44, count: 5, w: 0.50, len: 0.44, droop: 0.12, pitch: 0.16, yawOff: 0.24 },
-    { y: 0.58, count: 4, w: 0.38, len: 0.34, droop: 0.08, pitch: 0.08, yawOff: 0.88 },
+    { y: 0.16, count: 4, w: 0.86, len: 0.62, droop: 0.18, pitch: 0.24, yawOff: 0.0 },
+    { y: 0.30, count: 4, w: 0.74, len: 0.54, droop: 0.15, pitch: 0.20, yawOff: 0.78 },
+    { y: 0.44, count: 4, w: 0.58, len: 0.44, droop: 0.12, pitch: 0.16, yawOff: 0.39 },
+    { y: 0.58, count: 3, w: 0.46, len: 0.34, droop: 0.08, pitch: 0.08, yawOff: 0.88 },
   ];
 
   for (const tier of tiers) {
@@ -183,40 +183,28 @@ function createHeroPineTrunkGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Hero Broadleaf Oak foliage: 16 angled, slightly cupped photoreal oak leaf spray cards
- * (matched to tightly-cropped 512x382 oak_branch.png) arranged around spreading limbs.
+ * Hero Broadleaf Oak foliage: 11 angled photoreal oak leaf spray cards
+ * arranged around spreading limbs to preserve silhouette with far lower overdraw.
  */
 function createHeroOakCanopyGeometry(): THREE.BufferGeometry {
   const cards: THREE.BufferGeometry[] = [];
   const placements: Array<[number, number, number, number, number, number, number]> = [
     // [tx, ty, tz, pitchX, yawY, rollZ, scale]
-    [0.0, 0.38, 0.0, -0.14, 0.0, 0.0, 1.12],
-    [0.0, 0.40, 0.0, 0.16, 1.05, 0.08, 1.08],
-    [0.0, 0.34, 0.0, -0.10, 2.15, -0.06, 1.08],
-    [0.02, 0.06, 0.02, 0.08, 0.55, 0.04, 1.15],
-    [0.0, 0.08, -0.02, -0.12, 2.65, -0.05, 1.12],
-    [-0.02, 0.10, 0.0, 0.14, -1.0, 0.06, 1.10],
-    [0.44, 0.04, 0.16, 0.46, 1.25, 0.12, 0.96],
-    [-0.46, 0.06, 0.12, 0.40, -1.35, -0.1, 0.98],
-    [0.14, 0.08, 0.46, 0.48, 0.18, 0.08, 0.95],
-    [-0.16, 0.04, -0.46, 0.44, 2.95, -0.1, 0.96],
-    [0.36, 0.22, -0.32, 0.30, 2.35, 0.12, 0.92],
-    [-0.38, 0.24, -0.26, 0.26, -2.2, -0.1, 0.92],
-    [0.38, -0.12, 0.34, 0.68, 0.78, 0.08, 0.88],
-    [-0.34, -0.10, 0.38, 0.72, -0.68, -0.12, 0.88],
-    [0.32, -0.14, -0.32, 0.66, 2.45, 0.06, 0.88],
-    [-0.30, -0.12, -0.34, 0.68, -2.4, -0.06, 0.86],
+    [0.0, 0.38, 0.0, -0.14, 0.0, 0.0, 1.24],
+    [0.0, 0.36, 0.0, 0.14, 1.57, 0.06, 1.20],
+    [0.02, 0.06, 0.02, 0.08, 0.52, 0.04, 1.24],
+    [0.0, 0.08, -0.02, -0.12, 2.62, -0.05, 1.22],
+    [-0.02, 0.10, 0.0, 0.14, -1.55, 0.06, 1.20],
+    [0.44, 0.06, 0.14, 0.46, 1.25, 0.12, 1.08],
+    [-0.46, 0.06, 0.12, 0.40, -1.35, -0.1, 1.10],
+    [0.14, 0.08, 0.46, 0.48, 0.18, 0.08, 1.06],
+    [-0.16, 0.06, -0.46, 0.44, 2.95, -0.1, 1.08],
+    [0.36, -0.10, 0.34, 0.66, 0.78, 0.08, 1.00],
+    [-0.32, -0.10, -0.34, 0.66, -2.4, -0.06, 1.00],
   ];
 
   for (const [tx, ty, tz, rx, ry, rz, s] of placements) {
-    const p = new THREE.PlaneGeometry(1.24 * s, 0.92 * s, 2, 2);
-    // Gentle organic cup curve across leaf spray
-    const pos = p.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i);
-      const py = pos.getY(i);
-      pos.setZ(i, -(px * px + py * py) * 0.22);
-    }
+    const p = new THREE.PlaneGeometry(1.24 * s, 0.92 * s, 1, 1);
     p.rotateX(rx);
     p.rotateZ(rz);
     p.rotateY(ry);
@@ -372,7 +360,7 @@ export function buildStep5Foliage(
 
   // Split pines into HERO (closest to track/viewers -> slim 3D trunk + crossed spruce core + drooping bough skirts)
   // vs HILLSIDE (crossed 3-plane photoreal spruce cutouts)
-  const heroPines = layout.pines.filter((p) => Math.hypot(p.x * 0.85, p.z * 1.15) < 285);
+  const heroPines = layout.pines.filter((p) => Math.hypot(p.x * 0.85, p.z * 1.15) < 230);
   const pineCardGeo = createCrossedTreeCardGeometry(0.95, 1.06);
   geometries.push(pineCardGeo);
 
@@ -422,7 +410,7 @@ export function buildStep5Foliage(
     group.add(trunks, cores, skirts);
   }
 
-  const farPines = layout.pines.filter((p) => Math.hypot(p.x * 0.85, p.z * 1.15) >= 285);
+  const farPines = layout.pines.filter((p) => Math.hypot(p.x * 0.85, p.z * 1.15) >= 230);
   if (farPines.length > 0) {
     const pineCards = new THREE.InstancedMesh(pineCardGeo, pineTreeMat, farPines.length);
     pineCards.name = 'HillsidePine_CrossedCards';
@@ -456,7 +444,7 @@ export function buildStep5Foliage(
     const isWarmAccent = o.colorHex === 0xefe6cc || o.colorHex === 0xe6dec2 || idx % 5 === 4;
     if (isWarmAccent) {
       autumnTrees.push(o);
-    } else if (Math.hypot(o.x * 0.85, o.z * 1.15) < 220) {
+    } else if (Math.hypot(o.x * 0.85, o.z * 1.15) < 190) {
       heroOaks.push(o);
     } else {
       cardOaks.push(o);

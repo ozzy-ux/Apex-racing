@@ -13,6 +13,7 @@ import {
 } from './tracksideMath';
 import type { TracksideTextureSet } from './tracksideTextures';
 import { batchStaticMeshes } from './meshBatch';
+import { remapGeometryUvToRect, type AtlasUvRect } from './atlas';
 
 export interface Step4BuildResult {
   group: THREE.Group;
@@ -32,25 +33,28 @@ interface SharedMats {
   ledFace: THREE.MeshStandardMaterial;
   pylonScreen: THREE.MeshStandardMaterial;
   tallyRed: THREE.MeshStandardMaterial;
-  sponsorMats: THREE.MeshStandardMaterial[];
-  flagMats: THREE.MeshStandardMaterial[];
+  sponsorMat: THREE.MeshStandardMaterial;
+  flagMat: THREE.MeshStandardMaterial;
   windsockMat: THREE.MeshStandardMaterial;
 }
 
 function buildSponsorBoard(
   spec: SponsorBoardSpec,
   mats: SharedMats,
-  geometries: THREE.BufferGeometry[]
+  geometries: THREE.BufferGeometry[],
+  sponsorRects: AtlasUvRect[]
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = spec.id;
   g.position.set(spec.x, spec.y, spec.z);
   g.rotation.y = spec.rotationY;
 
-  const frontMat = mats.sponsorMats[spec.brandIndex % mats.sponsorMats.length];
+  const frontMat = mats.sponsorMat;
+  const uvRect = sponsorRects[spec.brandIndex % sponsorRects.length];
 
   if (spec.kind === 'pitwall') {
     const panelGeo = new THREE.BoxGeometry(spec.width, spec.height, 0.08);
+    remapGeometryUvToRect(panelGeo, uvRect, [4]);
     geometries.push(panelGeo);
     const panel = new THREE.Mesh(panelGeo, [
       mats.darkSteel,
@@ -71,6 +75,7 @@ function buildSponsorBoard(
   const postGeo = new THREE.BoxGeometry(0.16, spec.height + 0.58, 0.16);
   const braceGeo = new THREE.BoxGeometry(0.1, spec.height + 0.25, 0.1);
   const boardGeo = new THREE.BoxGeometry(spec.width, spec.height, 0.16);
+  remapGeometryUvToRect(boardGeo, uvRect, [4, 5]);
   geometries.push(footGeo, postGeo, braceGeo, boardGeo);
 
   for (const sx of [-legSpread, legSpread]) {
@@ -416,7 +421,7 @@ function buildFlagpole(
   spec: FlagpoleSpec,
   mats: SharedMats,
   geometries: THREE.BufferGeometry[],
-  sharedFlagGeo: THREE.PlaneGeometry
+  flagGeos: THREE.PlaneGeometry[]
 ): THREE.Group {
   const g = new THREE.Group();
   g.name = spec.id;
@@ -439,8 +444,7 @@ function buildFlagpole(
   finial.position.y = 0.35 + spec.height + 0.08;
   g.add(finial);
 
-  const flagMat = mats.flagMats[spec.designIndex % mats.flagMats.length];
-  const flag = new THREE.Mesh(sharedFlagGeo, flagMat);
+  const flag = new THREE.Mesh(flagGeos[spec.designIndex % flagGeos.length], mats.flagMat);
   flag.position.set(0.08, spec.height - 0.85, 0);
   flag.castShadow = true;
   g.add(flag);
@@ -510,25 +514,19 @@ export function buildStep4Trackside(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  const sponsorMats = tex.sponsorMaps.map((map) => {
-    const m = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map,
-      roughness: 0.48,
-      metalness: 0.14,
-    });
-    return m;
+  const sponsorMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex.sponsorAtlasMap,
+    roughness: 0.48,
+    metalness: 0.14,
   });
 
-  const flagMats = tex.flagMaps.map((map) => {
-    const m = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map,
-      roughness: 0.85,
-      metalness: 0.0,
-      side: THREE.DoubleSide,
-    });
-    return m;
+  const flagMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex.flagAtlasMap,
+    roughness: 0.85,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
   });
 
   const mats: SharedMats = {
@@ -578,8 +576,8 @@ export function buildStep4Trackside(
       emissiveIntensity: 1.4,
       roughness: 0.2,
     }),
-    sponsorMats,
-    flagMats,
+    sponsorMat,
+    flagMat,
     windsockMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex.windsockMap,
@@ -598,13 +596,13 @@ export function buildStep4Trackside(
     mats.pylonScreen,
     mats.tallyRed,
     mats.windsockMat,
-    ...sponsorMats,
-    ...flagMats
+    mats.sponsorMat,
+    mats.flagMat
   );
 
   // Build all sponsor hoardings + pit wall branding
   for (const sb of layout.sponsorBoards) {
-    group.add(buildSponsorBoard(sb, mats, geometries));
+    group.add(buildSponsorBoard(sb, mats, geometries, tex.sponsorAtlasRects));
   }
 
   // Build stadium floodlight masts
@@ -620,11 +618,17 @@ export function buildStep4Trackside(
     group.add(buildBroadcastTower(bt, mats, geometries));
   }
 
-  // Build ceremonial waving flagpoles sharing one sculpted cloth geometry
-  const sharedFlagGeo = createWavingFlagGeometry(3.4, 2.05);
-  geometries.push(sharedFlagGeo);
+  // Build ceremonial waving flagpoles with atlas-remapped UVs sharing one sculpted cloth template
+  const baseFlagGeo = createWavingFlagGeometry(3.4, 2.05);
+  const flagGeos = tex.flagAtlasRects.map((rect) => {
+    const fg = baseFlagGeo.clone();
+    remapGeometryUvToRect(fg, rect);
+    geometries.push(fg);
+    return fg;
+  });
+  baseFlagGeo.dispose();
   for (const fp of layout.flagpoles) {
-    group.add(buildFlagpole(fp, mats, geometries, sharedFlagGeo));
+    group.add(buildFlagpole(fp, mats, geometries, flagGeos));
   }
 
   // Build aviation windsocks
