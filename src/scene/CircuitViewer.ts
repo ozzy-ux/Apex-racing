@@ -1,0 +1,411 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { getCircuitData, getTerrainHeight } from './trackMath';
+import { createProceduralTextures } from './textures';
+import { createSafetyTextures } from './safetyTextures';
+import { createArchTextures } from './architectureTextures';
+import { createTracksideTextures } from './tracksideTextures';
+import { createFoliageTextures } from './foliageTextures';
+import { buildStep1Circuit } from './trackGeometry';
+import { buildStep2Safety } from './safetyProps';
+import { buildStep3Architecture } from './architectureProps';
+import { buildStep4Trackside } from './tracksideProps';
+import { buildStep5Foliage } from './foliageProps';
+import { createLightingRig, type LightingMood } from './lighting';
+
+export type CameraPresetId = 'overview' | 'grid' | 'turn1' | 'scurves' | 'pitlane' | 'asphalt';
+
+export interface CameraPreset {
+  id: CameraPresetId;
+  label: string;
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+export interface CircuitStats {
+  totalLengthMeters: number;
+  elevationGainMeters: number;
+  pitLengthMeters: number;
+}
+
+export const CAMERA_PRESETS: CameraPreset[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    position: [-148, 108, 342],
+    target: [12, 16, 12],
+  },
+  {
+    id: 'grid',
+    label: 'Start Grid',
+    position: [-56, 7.6, 94.8],
+    target: [34, 6.2, 86.5],
+  },
+  {
+    id: 'turn1',
+    label: 'Turn 1',
+    position: [195, 16, 118],
+    target: [255, 6.5, 42],
+  },
+  {
+    id: 'scurves',
+    label: 'S-Curves',
+    position: [130, 56, 42],
+    target: [48, 15, -62],
+  },
+  {
+    id: 'pitlane',
+    label: 'Pit Lane',
+    position: [-94, 8.8, 69.5],
+    target: [45, 7.2, 54.0],
+  },
+  {
+    id: 'asphalt',
+    label: 'Asphalt',
+    position: [168, 4.8, 97],
+    target: [232, 4.5, 84],
+  },
+];
+
+function detectSoftwareGl(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) ?? '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+export class CircuitViewer {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private controls: OrbitControls;
+  private lighting: ReturnType<typeof createLightingRig>;
+  private textures: ReturnType<typeof createProceduralTextures>;
+  private safetyTextures: ReturnType<typeof createSafetyTextures>;
+  private archTextures: ReturnType<typeof createArchTextures>;
+  private tracksideTextures: ReturnType<typeof createTracksideTextures>;
+  private foliageTextures: ReturnType<typeof createFoliageTextures>;
+  private step1: ReturnType<typeof buildStep1Circuit>;
+  private step2: ReturnType<typeof buildStep2Safety>;
+  private step3: ReturnType<typeof buildStep3Architecture>;
+  private step4: ReturnType<typeof buildStep4Trackside>;
+  private step5: ReturnType<typeof buildStep5Foliage>;
+  private envRT: THREE.WebGLRenderTarget;
+  private isSoftwareGl: boolean;
+  private stats: CircuitStats;
+
+  private frameId = 0;
+  private isTimeoutId = false;
+  private renderBusy = false;
+  private renderDirty = false;
+  private disposed = false;
+
+  private transitioning = false;
+  private desiredPos = new THREE.Vector3();
+  private desiredTarget = new THREE.Vector3();
+  private lastTickTime = 0;
+
+  private resizeObserver: ResizeObserver;
+  private onControlsStart: () => void;
+  private onControlsChange: () => void;
+  private onWindowResize: () => void;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    this.isSoftwareGl = detectSoftwareGl();
+
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.82;
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(width, height);
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.setAttribute('data-testid', 'circuit-canvas');
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+
+    // Procedural studio environment map on every device so PBR reflections look crisp
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    this.envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this.envRT.texture;
+    pmremGenerator.dispose();
+
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.3, 9000);
+    const initialPreset = CAMERA_PRESETS[0];
+    this.camera.position.set(...initialPreset.position);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(...initialPreset.target);
+    this.controls.enableDamping = !this.isSoftwareGl;
+    this.controls.dampingFactor = 0.07;
+    this.controls.maxPolarAngle = Math.PI * 0.492;
+    this.controls.minDistance = 4.0;
+    this.controls.maxDistance = 820;
+    this.controls.screenSpacePanning = false;
+    this.controls.update();
+
+    this.lighting = createLightingRig(this.scene, this.renderer, this.isSoftwareGl);
+
+    const circuit = getCircuitData();
+    this.stats = {
+      totalLengthMeters: Math.round(circuit.totalLength),
+      elevationGainMeters: Math.round((circuit.maxElevation - circuit.minElevation) * 10) / 10,
+      pitLengthMeters: Math.round(circuit.pitLength),
+    };
+
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.textures = createProceduralTextures(maxAniso);
+    this.step1 = buildStep1Circuit(circuit, this.textures);
+    this.scene.add(this.step1.group);
+
+    this.safetyTextures = createSafetyTextures(maxAniso);
+    this.step2 = buildStep2Safety(circuit, this.safetyTextures);
+    this.scene.add(this.step2.group);
+
+    this.archTextures = createArchTextures(maxAniso);
+    this.step3 = buildStep3Architecture(circuit, this.archTextures);
+    this.scene.add(this.step3.group);
+
+    this.tracksideTextures = createTracksideTextures(maxAniso);
+    this.step4 = buildStep4Trackside(circuit, this.tracksideTextures);
+    this.scene.add(this.step4.group);
+
+    container.dataset.foliageReady = 'false';
+    container.dataset.foliageRendered = 'false';
+    this.foliageTextures = createFoliageTextures(
+      maxAniso,
+      () => this.requestRender(),
+      () => {
+        container.dataset.foliageReady = 'true';
+        this.requestRender();
+      }
+    );
+    this.step5 = buildStep5Foliage(circuit, this.foliageTextures);
+    this.scene.add(this.step5.group);
+
+    // Pre-warm shaders on GPU devices
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+
+    this.onControlsStart = () => {
+      this.transitioning = false;
+    };
+    this.onControlsChange = () => {
+      // Prevent camera dipping below terrain when orbiting close
+      const ground = getTerrainHeight(this.camera.position.x, this.camera.position.z, circuit);
+      if (this.camera.position.y < ground + 1.1) {
+        this.camera.position.y = ground + 1.1;
+      }
+      this.requestRender();
+    };
+    this.controls.addEventListener('start', this.onControlsStart);
+    this.controls.addEventListener('change', this.onControlsChange);
+
+    this.onWindowResize = () => this.handleResize();
+    window.addEventListener('resize', this.onWindowResize);
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(container);
+
+    // First crisp draw
+    this.requestRender();
+  }
+
+  public getStats(): CircuitStats {
+    return this.stats;
+  }
+
+  public setMood(mood: LightingMood): void {
+    this.lighting.applyMood(mood);
+    const glowStrength = mood === 'dusk' ? 1.0 : mood === 'golden' ? 0.35 : 0.0;
+    this.step3.setDuskGlow(glowStrength);
+    this.step4.setDuskGlow(glowStrength);
+    this.requestRender();
+  }
+
+  public setWireframe(enabled: boolean): void {
+    for (const mat of [
+      ...this.step1.materials,
+      ...this.step2.materials,
+      ...this.step3.materials,
+      ...this.step4.materials,
+      ...this.step5.materials,
+    ]) {
+      if ('wireframe' in mat) {
+        (mat as THREE.MeshStandardMaterial).wireframe = enabled;
+        mat.needsUpdate = true;
+      }
+    }
+    this.requestRender();
+  }
+
+  public setCameraPreset(presetId: CameraPresetId, instant = false): void {
+    const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    if (instant || this.isSoftwareGl) {
+      this.transitioning = false;
+      this.camera.position.set(...preset.position);
+      this.controls.target.set(...preset.target);
+      this.controls.update();
+      this.requestRender();
+      return;
+    }
+    this.desiredPos.set(...preset.position);
+    this.desiredTarget.set(...preset.target);
+    this.transitioning = true;
+    this.lastTickTime = performance.now();
+    this.requestRender();
+  }
+
+  public resetCamera(): void {
+    this.setCameraPreset('overview');
+  }
+
+  private handleResize(): void {
+    if (this.disposed) return;
+    const width = Math.max(this.container.clientWidth, 1);
+    const height = Math.max(this.container.clientHeight, 1);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    this.requestRender();
+  }
+
+  private clearScheduledFrame(): void {
+    if (!this.frameId) return;
+    if (this.isTimeoutId) {
+      window.clearTimeout(this.frameId);
+    } else {
+      window.cancelAnimationFrame(this.frameId);
+    }
+    this.frameId = 0;
+  }
+
+  private afterDraw(cb: () => void): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (this.disposed) {
+        if (sync) gl.deleteSync(sync);
+        return;
+      }
+      const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+      if (state === gl.UNSIGNALED) {
+        this.isTimeoutId = true;
+        this.frameId = window.setTimeout(poll, 5);
+      } else {
+        if (sync) gl.deleteSync(sync);
+        this.isTimeoutId = true;
+        this.frameId = window.setTimeout(cb, 80);
+      }
+    };
+    this.isTimeoutId = true;
+    this.frameId = window.setTimeout(poll, 5);
+  }
+
+  public requestRender(): void {
+    if (this.disposed) return;
+    if (this.renderBusy) {
+      this.renderDirty = true;
+      return;
+    }
+    this.renderBusy = true;
+    this.isTimeoutId = false;
+    this.frameId = window.requestAnimationFrame(() => {
+      if (this.disposed) return;
+      this.renderDirty = false;
+
+      if (this.transitioning) {
+        const now = performance.now();
+        const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTickTime) / 1000));
+        this.lastTickTime = now;
+        const lambda = 6.5;
+        this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desiredPos.x, lambda, dt);
+        this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desiredPos.y, lambda, dt);
+        this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desiredPos.z, lambda, dt);
+        this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, this.desiredTarget.x, lambda, dt);
+        this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, this.desiredTarget.y, lambda, dt);
+        this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, this.desiredTarget.z, lambda, dt);
+
+        const distPos = this.camera.position.distanceTo(this.desiredPos);
+        const distTgt = this.controls.target.distanceTo(this.desiredTarget);
+        if (distPos < 0.15 && distTgt < 0.1) {
+          this.camera.position.copy(this.desiredPos);
+          this.controls.target.copy(this.desiredTarget);
+          this.transitioning = false;
+        } else {
+          this.renderDirty = true;
+        }
+      }
+
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      if (this.container.dataset.foliageReady === 'true') {
+        this.container.dataset.foliageRendered = 'true';
+      }
+
+      const done = () => {
+        this.renderBusy = false;
+        if (this.renderDirty && !this.disposed) {
+          this.requestRender();
+        }
+      };
+
+      if (this.isSoftwareGl) {
+        this.afterDraw(done);
+      } else {
+        done();
+      }
+    });
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    this.clearScheduledFrame();
+    this.resizeObserver.disconnect();
+    window.removeEventListener('resize', this.onWindowResize);
+    this.controls.removeEventListener('start', this.onControlsStart);
+    this.controls.removeEventListener('change', this.onControlsChange);
+    this.controls.dispose();
+    this.step5.dispose();
+    this.foliageTextures.dispose();
+    this.step4.dispose();
+    this.tracksideTextures.dispose();
+    this.step3.dispose();
+    this.archTextures.dispose();
+    this.step2.dispose();
+    this.safetyTextures.dispose();
+    this.step1.dispose();
+    this.textures.dispose();
+    this.lighting.dispose();
+    this.envRT.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}
