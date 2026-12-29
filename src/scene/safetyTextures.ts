@@ -55,7 +55,7 @@ export interface SafetyTextureSet {
 export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
   const aniso = Math.max(1, Math.min(maxAnisotropy, 16));
 
-  // 1. WEATHERED RED/WHITE CONCRETE KERB (256 width x 512 length along kerb)
+  // 1. WARM TERRACOTTA / CREAM KERB (256 width x 512 length along kerb)
   const [kColC, kColCtx] = makeCanvas(256, 512);
   const [kBmpC, kBmpCtx] = makeCanvas(256, 512);
   const rngK = createRng(31415);
@@ -63,159 +63,148 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
   for (let i = 0; i < 4; i++) {
     const y0 = i * 128;
     const isRed = i % 2 === 0;
-    kColCtx.fillStyle = isRed ? '#bf3128' : '#e6e3da';
+    kColCtx.fillStyle = isRed ? '#c25537' : '#f2ebdb';
     kColCtx.fillRect(0, y0, 256, 128);
-    kBmpCtx.fillStyle = '#c8c8c8';
+    kBmpCtx.fillStyle = '#c2c2c2';
     kBmpCtx.fillRect(0, y0, 256, 128);
-    // Concrete block expansion joint seam
-    kColCtx.fillStyle = 'rgba(35,32,28,0.48)';
+    kColCtx.fillStyle = 'rgba(72,62,48,0.28)';
     kColCtx.fillRect(0, y0, 256, 4);
-    kBmpCtx.fillStyle = '#404040';
-    kBmpCtx.fillRect(0, y0, 256, 5);
+    kBmpCtx.fillStyle = '#5a5a5a';
+    kBmpCtx.fillRect(0, y0, 256, 4);
   }
-  // Serrated rumble ridge shading (subtle diagonal/horizontal flutes)
+  // Soft rumble ridges
   for (let y = 0; y < 512; y += 16) {
-    kColCtx.fillStyle = 'rgba(0,0,0,0.08)';
+    kColCtx.fillStyle = 'rgba(82,66,48,0.06)';
     kColCtx.fillRect(26, y, 178, 5);
-    kBmpCtx.fillStyle = '#909090';
-    kBmpCtx.fillRect(26, y, 178, 6);
+    kBmpCtx.fillStyle = '#9c9c9c';
+    kBmpCtx.fillRect(26, y, 178, 5);
   }
-  // Subtle paint chips & grit
-  for (let i = 0; i < 900; i++) {
+  // Gentle painterly patina
+  for (let i = 0; i < 450; i++) {
     const x = rngK() * 256;
     const y = rngK() * 512;
-    const r = 1 + rngK() * 3.5;
-    kColCtx.fillStyle = `rgba(110,108,100,${(0.08 + rngK() * 0.22).toFixed(2)})`;
-    kColCtx.fillRect(x, y, r, r * 1.4);
+    const r = 1.5 + rngK() * 4;
+    kColCtx.fillStyle = `rgba(148,132,102,${(0.05 + rngK() * 0.12).toFixed(2)})`;
+    kColCtx.fillRect(x, y, r, r * 1.3);
   }
-  // Tire rubber scuffs across the painted kerb faces
-  for (let i = 0; i < 46; i++) {
+  // Subtle warm scuffing
+  for (let i = 0; i < 24; i++) {
     const x = 14 + rngK() * 195;
     const y = rngK() * 512;
-    kColCtx.fillStyle = `rgba(22,22,24,${(0.08 + rngK() * 0.16).toFixed(2)})`;
-    kColCtx.fillRect(x, y, 6 + rngK() * 18, 22 + rngK() * 68);
+    kColCtx.fillStyle = `rgba(52,48,44,${(0.04 + rngK() * 0.08).toFixed(2)})`;
+    kColCtx.fillRect(x, y, 6 + rngK() * 16, 22 + rngK() * 64);
   }
-  // Darkened dirt lip on the outer edge (x near 256)
+  // Soft warm sandstone edge blend on outer lip
   const kEdge = kColCtx.createLinearGradient(200, 0, 256, 0);
-  kEdge.addColorStop(0, 'rgba(60,55,44,0)');
-  kEdge.addColorStop(1, 'rgba(60,55,44,0.48)');
+  kEdge.addColorStop(0, 'rgba(130,112,78,0)');
+  kEdge.addColorStop(1, 'rgba(130,112,78,0.34)');
   kColCtx.fillStyle = kEdge;
   kColCtx.fillRect(200, 0, 56, 512);
 
-  // 2. RAKED GRAVEL TRAP (512x512 pebbles + crisp parallel rake furrows)
+  // 2. WARM SUNLIT SANDSTONE & OCHRE RAKED GRAVEL TRAP (512x512)
   const gSize = 512;
   const [gColC, gColCtx] = makeCanvas(gSize, gSize);
   const [gBmpC, gBmpCtx] = makeCanvas(gSize, gSize);
   const rngG = createRng(8271);
 
-  gColCtx.fillStyle = '#c4b89c';
+  gColCtx.fillStyle = '#dec99b';
   gColCtx.fillRect(0, 0, gSize, gSize);
   gBmpCtx.fillStyle = '#808080';
   gBmpCtx.fillRect(0, 0, gSize, gSize);
 
-  // Parallel raked gravel furrows (iconic real-world FIA gravel trap look!)
+  // Gentle warm raked sand/gravel furrows (softer than high-contrast corrugated stripes)
   for (let x = 0; x < gSize; x++) {
-    const wave = Math.sin((x / gSize) * Math.PI * 2 * 14);
-    const shade = wave * 18;
-    gColCtx.fillStyle = shade > 0 ? `rgba(250,242,224,${(wave * 0.18).toFixed(3)})` : `rgba(82,70,52,${(-wave * 0.24).toFixed(3)})`;
+    const wave = Math.sin((x / gSize) * Math.PI * 2 * 10);
+    gColCtx.fillStyle = wave > 0 ? `rgba(255,248,226,${(wave * 0.14).toFixed(3)})` : `rgba(156,126,76,${(-wave * 0.16).toFixed(3)})`;
     gColCtx.fillRect(x, 0, 1, gSize);
-    const bv = Math.round(128 + wave * 65);
+    const bv = Math.round(128 + wave * 34);
     gBmpCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     gBmpCtx.fillRect(x, 0, 1, gSize);
   }
-  // Dense individual limestone pebbles
-  for (let i = 0; i < 6500; i++) {
+  // Soft painterly warm sandstone pebbles
+  for (let i = 0; i < 4200; i++) {
     const px = rngG() * gSize;
     const py = rngG() * gSize;
-    const rad = 1.0 + rngG() * 2.8;
-    const tone = 135 + Math.floor(rngG() * 88);
-    gColCtx.fillStyle = `rgb(${tone}, ${Math.round(tone * 0.93)}, ${Math.round(tone * 0.78)})`;
+    const rad = 1.2 + rngG() * 3.0;
+    const tone = 185 + Math.floor(rngG() * 58);
+    gColCtx.fillStyle = `rgb(${tone}, ${Math.round(tone * 0.89)}, ${Math.round(tone * 0.68)})`;
     gColCtx.beginPath();
     gColCtx.arc(px, py, rad, 0, Math.PI * 2);
     gColCtx.fill();
 
-    const bv = 90 + Math.floor(rngG() * 155);
+    const bv = 105 + Math.floor(rngG() * 90);
     gBmpCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     gBmpCtx.beginPath();
     gBmpCtx.arc(px, py, rad, 0, Math.PI * 2);
     gBmpCtx.fill();
   }
 
-  // 3. GALVANIZED ARMCO W-BEAM GUARDRAIL (256 height x 512 length)
+  // 3. WEATHERED PEWTER-BRONZE ARMCO W-BEAM GUARDRAIL (256 height x 512 length)
   const [arColC, arColCtx] = makeCanvas(512, 256);
   const [arBmpC, arBmpCtx] = makeCanvas(512, 256);
   const rngAr = createRng(5541);
-  // Horizontal W-beam corrugation profile across Y
   for (let y = 0; y < 256; y++) {
     const u = y / 255;
     const wave = Math.sin(u * Math.PI * 3.0);
-    const lum = Math.round(166 + wave * 34);
-    arColCtx.fillStyle = `rgb(${lum},${lum + 2},${lum + 6})`;
+    const r = Math.round(168 + wave * 24);
+    const g = Math.round(164 + wave * 22);
+    const b = Math.round(154 + wave * 20);
+    arColCtx.fillStyle = `rgb(${r},${g},${b})`;
     arColCtx.fillRect(0, y, 512, 1);
-    const bv = Math.round(128 + wave * 110);
+    const bv = Math.round(128 + wave * 75);
     arBmpCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     arBmpCtx.fillRect(0, y, 512, 1);
   }
-  // Vertical bolted splice plate seams
   for (const sx of [16, 272]) {
-    arColCtx.fillStyle = 'rgba(80,86,96,0.55)';
+    arColCtx.fillStyle = 'rgba(88,82,72,0.45)';
     arColCtx.fillRect(sx, 0, 14, 256);
     for (const by of [38, 128, 218]) {
-      arColCtx.fillStyle = '#4a5058';
+      arColCtx.fillStyle = '#5c564c';
       arColCtx.beginPath();
       arColCtx.arc(sx + 7, by, 5.5, 0, Math.PI * 2);
       arColCtx.fill();
     }
   }
-  // Subtle zinc spangle & faint weathering streaks
-  for (let i = 0; i < 450; i++) {
+  for (let i = 0; i < 320; i++) {
     const x = rngAr() * 512;
     const y = rngAr() * 256;
-    arColCtx.fillStyle = rngAr() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(92,86,74,0.08)';
+    arColCtx.fillStyle = rngAr() > 0.5 ? 'rgba(255,248,232,0.06)' : 'rgba(110,98,80,0.07)';
     arColCtx.fillRect(x, y, 12 + rngAr() * 26, 3 + rngAr() * 9);
   }
 
-  // 4. PRECAST CONCRETE PIT WALL & JERSEY BARRIER (512x256)
+  // 4. WARM LIMESTONE-SANDSTONE PIT WALL & JERSEY BARRIER (512x256)
   const [cColC, cColCtx] = makeCanvas(512, 256);
   const [cBmpC, cBmpCtx] = makeCanvas(512, 256);
   const rngC = createRng(9981);
-  cColCtx.fillStyle = '#b4b2aa';
+  cColCtx.fillStyle = '#d4c6ab';
   cColCtx.fillRect(0, 0, 512, 256);
   cBmpCtx.fillStyle = '#909090';
   cBmpCtx.fillRect(0, 0, 512, 256);
 
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 900; i++) {
     const x = rngC() * 512;
     const y = rngC() * 256;
-    const s = 1 + rngC() * 5;
-    const v = 135 + Math.floor(rngC() * 68);
-    cColCtx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.16)`;
-    cColCtx.fillRect(x, y, s, s);
-    const bv = 95 + Math.floor(rngC() * 80);
-    cBmpCtx.fillStyle = `rgba(${bv},${bv},${bv},0.3)`;
-    cBmpCtx.fillRect(x, y, s, s);
+    const s = 4 + rngC() * 14;
+    const light = rngC() > 0.5;
+    cColCtx.fillStyle = light ? 'rgba(248,240,222,0.10)' : 'rgba(155,138,108,0.10)';
+    cColCtx.fillRect(x, y, s, s * 0.7);
+    const bv = 105 + Math.floor(rngC() * 55);
+    cBmpCtx.fillStyle = `rgba(${bv},${bv},${bv},0.22)`;
+    cBmpCtx.fillRect(x, y, s, s * 0.7);
   }
-  // Panel seam joints & lifting anchor holes
   for (const px of [0, 256]) {
-    cColCtx.fillStyle = 'rgba(42,40,36,0.52)';
+    cColCtx.fillStyle = 'rgba(112,98,78,0.34)';
     cColCtx.fillRect(px, 0, 5, 256);
-    cBmpCtx.fillStyle = '#383838';
+    cBmpCtx.fillStyle = '#585858';
     cBmpCtx.fillRect(px, 0, 5, 256);
-    for (const hx of [px + 54, px + 202]) {
-      cColCtx.fillStyle = 'rgba(48,46,42,0.55)';
-      cColCtx.beginPath();
-      cColCtx.arc(hx, 92, 4, 0, Math.PI * 2);
-      cColCtx.fill();
-    }
   }
-  // Ground-contact damp/dirt stain along bottom
-  const dirtG = cColCtx.createLinearGradient(0, 170, 0, 256);
-  dirtG.addColorStop(0, 'rgba(58,54,44,0)');
-  dirtG.addColorStop(1, 'rgba(58,54,44,0.48)');
+  const dirtG = cColCtx.createLinearGradient(0, 175, 0, 256);
+  dirtG.addColorStop(0, 'rgba(110,98,72,0)');
+  dirtG.addColorStop(1, 'rgba(110,98,72,0.30)');
   cColCtx.fillStyle = dirtG;
-  cColCtx.fillRect(0, 170, 512, 86);
-  // Subtle FIA red top accent stripe
-  cColCtx.fillStyle = '#a8332a';
+  cColCtx.fillRect(0, 175, 512, 81);
+  // Warm terracotta top accent stripe
+  cColCtx.fillStyle = '#bd5638';
   cColCtx.fillRect(0, 14, 512, 18);
 
   // 5. ALPHA-CUTOUT FIA CHAIN-LINK CATCH FENCE (256x256)
@@ -247,21 +236,20 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
     fAlpCtx.stroke();
   }
 
-  // 6. TIRE CONVEYOR BELT FACE (512x128 red/white safety wrap)
+  // 6. TIRE CONVEYOR BELT FACE (warm terracotta/cream safety wrap)
   const [tbC, tbCtx] = makeCanvas(512, 128);
-  tbCtx.fillStyle = '#1b1d22';
+  tbCtx.fillStyle = '#383a3e';
   tbCtx.fillRect(0, 0, 512, 128);
   for (let i = 0; i < 4; i++) {
     const x = i * 128;
-    tbCtx.fillStyle = i % 2 === 0 ? '#c43229' : '#e6e4dc';
+    tbCtx.fillStyle = i % 2 === 0 ? '#c25537' : '#efe8d6';
     tbCtx.fillRect(x, 12, 128, 104);
-    // Scuffs and bolt grommets
-    tbCtx.fillStyle = '#25282e';
+    tbCtx.fillStyle = '#48443e';
     tbCtx.fillRect(x + 60, 12, 8, 104);
   }
   const rngTb = createRng(1777);
-  for (let i = 0; i < 38; i++) {
-    tbCtx.fillStyle = `rgba(18,18,22,${(0.14 + rngTb() * 0.25).toFixed(2)})`;
+  for (let i = 0; i < 24; i++) {
+    tbCtx.fillStyle = `rgba(48,44,40,${(0.08 + rngTb() * 0.14).toFixed(2)})`;
     tbCtx.fillRect(rngTb() * 512, rngTb() * 128, 18 + rngTb() * 44, 6 + rngTb() * 18);
   }
 
@@ -285,24 +273,20 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
   bbAtlasCtx.fillRect(0, 0, bbAtlasW, bbAtlasH);
   labels.forEach((label, idx) => {
     const [bC, bCtx] = makeCanvas(256, 320);
-    bCtx.fillStyle = label === '50' ? '#e5be2c' : '#ecebe4';
+    bCtx.fillStyle = label === '50' ? '#e8c456' : '#f2ebdb';
     bCtx.fillRect(0, 0, 256, 320);
-    // Bold border frame
-    bCtx.strokeStyle = '#181a1f';
+    bCtx.strokeStyle = '#3b3732';
     bCtx.lineWidth = 14;
     bCtx.strokeRect(10, 10, 236, 300);
-    // Top red motorsport corner stripe
-    bCtx.fillStyle = '#c43229';
+    bCtx.fillStyle = '#bd5638';
     bCtx.fillRect(17, 17, 222, 34);
-    // Crisp bold numeral
-    bCtx.fillStyle = '#14161a';
+    bCtx.fillStyle = '#32302d';
     bCtx.font = 'bold 116px "Space Grotesk", Arial, sans-serif';
     bCtx.textAlign = 'center';
     bCtx.textBaseline = 'middle';
     bCtx.fillText(label, 128, 176);
-    // Subtle lower bar
     bCtx.font = 'bold 30px "JetBrains Mono", monospace';
-    bCtx.fillStyle = '#4a4d54';
+    bCtx.fillStyle = '#635c50';
     bCtx.fillText('METERS', 128, 256);
 
     const [fitC, fitCtx] = makeCanvas(256 - bbPad * 2, 320 - bbPad * 2);

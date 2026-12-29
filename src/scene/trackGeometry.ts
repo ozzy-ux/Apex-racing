@@ -116,9 +116,10 @@ function buildTrackRibbon(
     map: textures.asphaltMap,
     roughnessMap: textures.asphaltRoughness,
     bumpMap: textures.asphaltBump,
-    bumpScale: 0.055,
+    bumpScale: 0.025,
     roughness: 1.0,
-    metalness: 0.04,
+    metalness: 0.0,
+    envMapIntensity: 0.16,
     vertexColors: true,
   });
 
@@ -186,10 +187,11 @@ function buildRacingLineOverlay(
     color: 0xffffff,
     map: textures.racingLineMap,
     roughnessMap: textures.racingLineRoughness,
-    roughness: 0.56,
-    metalness: 0.1,
+    roughness: 0.84,
+    metalness: 0.02,
+    envMapIntensity: 0.14,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.72,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -214,9 +216,10 @@ function buildShoulderVerges(
     color: 0xffffff,
     map: textures.shoulderMap,
     bumpMap: textures.shoulderBump,
-    bumpScale: 0.09,
+    bumpScale: 0.04,
     roughness: 0.96,
     metalness: 0.0,
+    envMapIntensity: 0.16,
     vertexColors: true,
   });
 
@@ -346,13 +349,14 @@ function buildPitLaneAndApron(
   pitGeo.computeVertexNormals();
 
   const pitMat = new THREE.MeshStandardMaterial({
-    color: 0xd0d2d6, // slightly lighter concrete-asphalt tone for pit lane contrast
+    color: 0xd6cebe, // warm limestone-slate pit lane tone
     map: textures.asphaltMap,
     roughnessMap: textures.asphaltRoughness,
     bumpMap: textures.asphaltBump,
-    bumpScale: 0.04,
+    bumpScale: 0.02,
     roughness: 0.96,
-    metalness: 0.03,
+    metalness: 0.0,
+    envMapIntensity: 0.16,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -382,13 +386,14 @@ function buildPitLaneAndApron(
   apronUv.needsUpdate = true;
 
   const apronMat = new THREE.MeshStandardMaterial({
-    color: 0xc8cbd0,
+    color: 0xdcd0b6, // sunlit sandstone paddock terrace tone matching pit garages
     map: textures.asphaltMap,
     roughnessMap: textures.asphaltRoughness,
     bumpMap: textures.asphaltBump,
-    bumpScale: 0.035,
+    bumpScale: 0.02,
     roughness: 0.95,
-    metalness: 0.02,
+    metalness: 0.0,
+    envMapIntensity: 0.16,
   });
   const apronMesh = new THREE.Mesh(apronGeo, apronMat);
   apronMesh.name = 'PaddockApron';
@@ -401,9 +406,10 @@ function buildPitLaneAndApron(
 
   // Pit lane solid outer edge line + speed box stencil ("60")
   const paintMat = new THREE.MeshStandardMaterial({
-    color: 0xe6e3db,
-    roughness: 0.78,
+    color: 0xf2ebdb,
+    roughness: 0.84,
     metalness: 0.0,
+    envMapIntensity: 0.18,
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,

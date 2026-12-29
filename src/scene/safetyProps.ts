@@ -40,9 +40,10 @@ function createKerbMeshes(
     color: 0xffffff,
     map: textures.kerbMap,
     bumpMap: textures.kerbBump,
-    bumpScale: 0.065,
-    roughness: 0.78,
-    metalness: 0.02,
+    bumpScale: 0.032,
+    roughness: 0.86,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -159,9 +160,10 @@ function createGravelTraps(
     color: 0xffffff,
     map: textures.gravelMap,
     bumpMap: textures.gravelBump,
-    bumpScale: 0.16,
+    bumpScale: 0.06,
     roughness: 0.96,
     metalness: 0.0,
+    envMapIntensity: 0.18,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -239,32 +241,36 @@ function createGuardrailsAndFencing(
   bGroup.name = 'GuardrailsAndCatchFencing';
 
   const armcoMat = new THREE.MeshStandardMaterial({
-    color: 0xd4d9df,
+    color: 0xd8d2c6,
     map: textures.armcoMap,
     bumpMap: textures.armcoBump,
-    bumpScale: 0.08,
-    roughness: 0.36,
-    metalness: 0.82,
+    bumpScale: 0.035,
+    roughness: 0.72,
+    metalness: 0.24,
+    envMapIntensity: 0.24,
     side: THREE.DoubleSide,
   });
   const fenceMat = new THREE.MeshStandardMaterial({
-    color: 0xbac2cc,
+    color: 0xb4b0a6,
     map: textures.fenceMap,
     alphaMap: textures.fenceAlpha,
     alphaTest: 0.38,
-    roughness: 0.45,
-    metalness: 0.72,
+    roughness: 0.76,
+    metalness: 0.22,
+    envMapIntensity: 0.22,
     side: THREE.DoubleSide,
   });
   const postMat = new THREE.MeshStandardMaterial({
-    color: 0x626973,
-    roughness: 0.42,
-    metalness: 0.84,
+    color: 0x625f58,
+    roughness: 0.72,
+    metalness: 0.25,
+    envMapIntensity: 0.22,
   });
   const cableMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4148,
-    roughness: 0.45,
-    metalness: 0.88,
+    color: 0x4d4a44,
+    roughness: 0.74,
+    metalness: 0.24,
+    envMapIntensity: 0.20,
   });
   materials.push(armcoMat, fenceMat, postMat, cableMat);
 
@@ -485,17 +491,19 @@ function createTireBarrierStacks(
   tGroup.name = 'TireBarrierStacks';
 
   const tireMat = new THREE.MeshStandardMaterial({
-    color: 0x222428,
+    color: 0x33353a,
     bumpMap: textures.tireTreadBump,
-    bumpScale: 0.05,
-    roughness: 0.90,
-    metalness: 0.04,
+    bumpScale: 0.03,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.14,
   });
   const beltMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.tireBeltMap,
-    roughness: 0.72,
-    metalness: 0.04,
+    roughness: 0.84,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
     side: THREE.DoubleSide,
   });
   materials.push(tireMat, beltMat);
@@ -620,9 +628,10 @@ function createConcretePitWall(
     color: 0xffffff,
     map: textures.concreteMap,
     bumpMap: textures.concreteBump,
-    bumpScale: 0.06,
-    roughness: 0.91,
-    metalness: 0.02,
+    bumpScale: 0.03,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
   });
   const wallMesh = new THREE.Mesh(wallGeo, concreteMat);
   wallMesh.name = 'PitWallConcreteBody';
@@ -641,12 +650,13 @@ function createConcretePitWall(
   }
   uvF.needsUpdate = true;
   const fMat = new THREE.MeshStandardMaterial({
-    color: 0xc2c9d2,
+    color: 0xbab4a8,
     map: textures.fenceMap,
     alphaMap: textures.fenceAlpha,
     alphaTest: 0.38,
-    roughness: 0.42,
-    metalness: 0.72,
+    roughness: 0.76,
+    metalness: 0.22,
+    envMapIntensity: 0.22,
     side: THREE.DoubleSide,
   });
   const fenceMesh = new THREE.Mesh(fGeo, fMat);
@@ -656,13 +666,14 @@ function createConcretePitWall(
   geometries.push(fGeo);
   materials.push(fMat);
 
-  // Steel stanchions along pit wall every 6m
+  // Warm slate-bronze stanchions along pit wall every 6m
   const postCount = Math.floor(length / 6) + 1;
   const postGeo = new THREE.BoxGeometry(0.11, fenceH + 0.1, 0.11);
   const postMat = new THREE.MeshStandardMaterial({
-    color: 0x5c646e,
-    roughness: 0.38,
-    metalness: 0.85,
+    color: 0x625f58,
+    roughness: 0.72,
+    metalness: 0.25,
+    envMapIntensity: 0.22,
   });
   const postInst = new THREE.InstancedMesh(postGeo, postMat, postCount);
   postInst.name = 'PitWallStanchions';
@@ -701,9 +712,10 @@ function createBrakingBoards(
   bGroup.name = 'BrakingDistanceBoards';
 
   const frameMat = new THREE.MeshStandardMaterial({
-    color: 0x2c3038,
-    roughness: 0.52,
-    metalness: 0.72,
+    color: 0x4b4740,
+    roughness: 0.76,
+    metalness: 0.20,
+    envMapIntensity: 0.20,
   });
   materials.push(frameMat);
 
@@ -715,8 +727,9 @@ function createBrakingBoards(
   const faceMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: textures.brakingBoardAtlasMap,
-    roughness: 0.62,
-    metalness: 0.05,
+    roughness: 0.82,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
   });
   materials.push(faceMat);
   const boardGeoCache = new Map<string, THREE.BoxGeometry>();
@@ -781,12 +794,12 @@ function createMarshalPosts(
   const mGroup = new THREE.Group();
   mGroup.name = 'FIAMarshalPosts';
 
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9c9a92, roughness: 0.92, metalness: 0.02 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x454c56, roughness: 0.40, metalness: 0.85 });
-  const claddingMat = new THREE.MeshStandardMaterial({ color: 0xd9602a, roughness: 0.58, metalness: 0.12 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xe6e4dc, roughness: 0.62, metalness: 0.15 });
-  const extMat = new THREE.MeshStandardMaterial({ color: 0xbd2a22, roughness: 0.35, metalness: 0.35 });
-  const ledHousingMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.45, metalness: 0.6 });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcabca0, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.18 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x5c574f, roughness: 0.74, metalness: 0.22, envMapIntensity: 0.22 });
+  const claddingMat = new THREE.MeshStandardMaterial({ color: 0xc4623c, roughness: 0.80, metalness: 0.04, envMapIntensity: 0.18 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xefe8d6, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.18 });
+  const extMat = new THREE.MeshStandardMaterial({ color: 0xb84632, roughness: 0.52, metalness: 0.18, envMapIntensity: 0.22 });
+  const ledHousingMat = new THREE.MeshStandardMaterial({ color: 0x3b3833, roughness: 0.76, metalness: 0.18, envMapIntensity: 0.20 });
   const ledScreenMat = new THREE.MeshStandardMaterial({
     color: 0x1d2d1e,
     emissive: 0x2ca84b,

@@ -51,9 +51,9 @@ function buildPitGarageComplex(
   const groundH = 5.4;
   const upperH = 4.6;
 
-  // Recessed dark interior core box so open bays show authentic deep shadow volume!
+  // Recessed cool-shadowed interior core box matching *The Witness* cool shadow bounces
   const coreGeo = new THREE.BoxGeometry(W - 1.2, groundH, D - 1.2);
-  const coreMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.9 });
+  const coreMat = new THREE.MeshStandardMaterial({ color: 0x353e4a, roughness: 0.94, envMapIntensity: 0.14 });
   materials.push(coreMat);
   const core = new THREE.Mesh(coreGeo, coreMat);
   core.position.set(0, groundH * 0.5, -0.5);
@@ -102,15 +102,16 @@ function buildPitGarageComplex(
     color: 0xffffff,
     map: tex.shutterMap,
     bumpMap: tex.shutterBump,
-    bumpScale: 0.05,
-    roughness: 0.55,
-    metalness: 0.45,
+    bumpScale: 0.03,
+    roughness: 0.84,
+    metalness: 0.12,
+    envMapIntensity: 0.18,
   });
   materials.push(shutterMat);
   const toolGeo = new THREE.BoxGeometry(2.1, 1.05, 0.8);
-  const toolMat = new THREE.MeshStandardMaterial({ color: 0xb83028, roughness: 0.4, metalness: 0.35 });
+  const toolMat = new THREE.MeshStandardMaterial({ color: 0xb85038, roughness: 0.62, metalness: 0.16, envMapIntensity: 0.22 });
   const tireGeo = new THREE.TorusGeometry(0.32, 0.14, 6, 12);
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.88 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x303338, roughness: 0.92, envMapIntensity: 0.14 });
   const ledGeo = new THREE.BoxGeometry(baySpacing - 3.2, 0.14, 0.38);
   materials.push(toolMat, tireMat);
   geometries.push(pierGeo, shutterGeo, toolGeo, tireGeo, ledGeo);
@@ -608,13 +609,18 @@ function buildGrandstand(
   const seatCountPerRow = Math.floor(W / 0.92);
   const totalSeatSlots = rows * seatCountPerRow;
   const seatGeo = new THREE.BoxGeometry(0.68, 0.44, 0.56);
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.08 });
+  const seatMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.82,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
+  });
   materials.push(seatMat);
   const seatInst = new THREE.InstancedMesh(seatGeo, seatMat, totalSeatSlots);
   seatInst.name = `${fp.id}_Seats`;
   geometries.push(seatGeo);
 
-  const palette = [0x2c3e55, 0x384659, 0x9b2e26, 0x434a54];
+  const palette = [0x58707d, 0x70828b, 0xcabca0, 0x4b6980];
   let sCursor = 0;
 
   for (let r = 0; r < rows; r++) {
@@ -641,9 +647,9 @@ function buildGrandstand(
       _dummy.updateMatrix();
       seatInst.setMatrixAt(sCursor, _dummy.matrix);
 
-      // Clean motorsport grandstand band pattern (crimson accent rows in center!)
+      // Warm terracotta accent band in center harmonizing with *The Witness* palette
       const isBand = r >= 4 && r <= 7 && Math.abs(sx) < W * 0.34;
-      const colorHex = isBand ? 0xb5342a : palette[(r + Math.floor(c / 6)) % palette.length];
+      const colorHex = isBand ? 0xbd5638 : palette[(r + Math.floor(c / 6)) % palette.length];
       seatInst.setColorAt(sCursor, _color.setHex(colorHex));
       sCursor++;
     }
@@ -804,75 +810,83 @@ export function buildStep3Architecture(
       color: 0xffffff,
       map: tex.concretePanelMap,
       bumpMap: tex.concretePanelBump,
-      bumpScale: 0.05,
-      roughness: 0.89,
-      metalness: 0.03,
+      bumpScale: 0.03,
+      roughness: 0.92,
+      metalness: 0.0,
+      envMapIntensity: 0.18,
     }),
     cladding: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex.claddingMap,
       bumpMap: tex.claddingBump,
-      bumpScale: 0.04,
-      roughness: 0.56,
-      metalness: 0.42,
+      bumpScale: 0.03,
+      roughness: 0.86,
+      metalness: 0.04,
+      envMapIntensity: 0.18,
     }),
     steel: new THREE.MeshStandardMaterial({
-      color: 0x626a74,
-      roughness: 0.36,
-      metalness: 0.84,
+      color: 0x6c6e6a,
+      roughness: 0.68,
+      metalness: 0.28,
+      envMapIntensity: 0.28,
     }),
     lightSteel: new THREE.MeshStandardMaterial({
-      color: 0x9aa1a9,
-      roughness: 0.48,
-      metalness: 0.65,
+      color: 0xc8c0ae,
+      roughness: 0.78,
+      metalness: 0.16,
+      envMapIntensity: 0.22,
     }),
     roofMetal: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex.corrugatedRoofMap,
       bumpMap: tex.corrugatedRoofBump,
-      bumpScale: 0.05,
-      roughness: 0.48,
-      metalness: 0.55,
+      bumpScale: 0.03,
+      roughness: 0.82,
+      metalness: 0.08,
+      envMapIntensity: 0.20,
     }),
     glass: new THREE.MeshPhysicalMaterial({
-      color: 0x2e4e6e,
+      color: 0x6ea4c4,
       map: tex.glassGridMap,
-      roughness: 0.14,
-      metalness: 0.2,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 0.75,
+      roughness: 0.18,
+      metalness: 0.12,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 0.55,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.56,
       depthWrite: false,
     }),
     warmWindow: new THREE.MeshStandardMaterial({
-      color: 0xffd27a,
-      emissive: 0xffa838,
-      emissiveIntensity: 0.42,
-      roughness: 0.4,
+      color: 0xffdea0,
+      emissive: 0xffb34e,
+      emissiveIntensity: 0.36,
+      roughness: 0.45,
     }),
     darkFrame: new THREE.MeshStandardMaterial({
-      color: 0x1c2026,
-      roughness: 0.48,
-      metalness: 0.62,
+      color: 0x4b463f,
+      roughness: 0.78,
+      metalness: 0.18,
+      envMapIntensity: 0.20,
     }),
     redAccent: new THREE.MeshStandardMaterial({
-      color: 0xc2352b,
-      roughness: 0.42,
-      metalness: 0.28,
+      color: 0xbd5638,
+      roughness: 0.74,
+      metalness: 0.06,
+      envMapIntensity: 0.20,
     }),
     startLightRed: new THREE.MeshStandardMaterial({
-      color: 0xd92b24,
-      emissive: 0xff2b20,
-      emissiveIntensity: 1.4,
-      roughness: 0.2,
+      color: 0xd93f2b,
+      emissive: 0xff3b26,
+      emissiveIntensity: 1.35,
+      roughness: 0.22,
     }),
     signage: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex.signageAtlasMap,
-      roughness: 0.45,
-      metalness: 0.22,
+      roughness: 0.76,
+      metalness: 0.04,
+      envMapIntensity: 0.18,
     }),
   };
 

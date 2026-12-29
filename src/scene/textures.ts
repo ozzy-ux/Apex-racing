@@ -108,29 +108,29 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const macro = sampleCoarse(u, v);
       const med = sampleCoarse((u * 3) % 1, (v * 3) % 1);
       const grain = rngA();
-      const speckle = grain > 0.94 ? 26 : grain < 0.08 ? -20 : (grain - 0.5) * 18;
+      const speckle = grain > 0.96 ? 11 : grain < 0.05 ? -9 : (grain - 0.5) * 9;
 
-      // Slight cool-neutral dark slate tarmac (avoid pure black so sunlight sculpts grain)
-      const baseLum = 62 + macro * 18 + (med - 0.5) * 11 + speckle;
-      const r = Math.max(24, Math.min(130, baseLum * 0.98));
-      const g = Math.max(24, Math.min(130, baseLum * 0.99));
-      const b = Math.max(26, Math.min(136, baseLum * 1.03));
+      // Clean sunlit slate-stone asphalt matching *The Witness* painterly matte contrast
+      const baseLum = 78 + macro * 13 + (med - 0.5) * 7 + speckle;
+      const r = Math.max(40, Math.min(138, baseLum * 0.96));
+      const g = Math.max(42, Math.min(140, baseLum * 0.99));
+      const b = Math.max(46, Math.min(148, baseLum * 1.05));
 
       aColImg.data[idx] = r;
       aColImg.data[idx + 1] = g;
       aColImg.data[idx + 2] = b;
       aColImg.data[idx + 3] = 255;
 
-      // Roughness: aggregate stays matte ~0.82-0.96, tiny mineral flecks slightly glossier ~0.68
-      const rVal = grain > 0.95 ? 172 : Math.round(212 + (macro - 0.5) * 24 + (grain - 0.5) * 18);
-      const rc = Math.max(155, Math.min(248, rVal));
+      // Matte painterly road surface (~0.86-0.96 roughness, zero harsh specular grit)
+      const rVal = Math.round(226 + (macro - 0.5) * 18 + (grain - 0.5) * 10);
+      const rc = Math.max(206, Math.min(250, rVal));
       aRghImg.data[idx] = rc;
       aRghImg.data[idx + 1] = rc;
       aRghImg.data[idx + 2] = rc;
       aRghImg.data[idx + 3] = 255;
 
-      // Bump height
-      const bVal = Math.max(0, Math.min(255, Math.round(128 + speckle * 3.1 + (med - 0.5) * 30)));
+      // Subtle bump height
+      const bVal = Math.max(0, Math.min(255, Math.round(128 + speckle * 1.8 + (med - 0.5) * 18)));
       aBmpImg.data[idx] = bVal;
       aBmpImg.data[idx + 1] = bVal;
       aBmpImg.data[idx + 2] = bVal;
@@ -189,44 +189,41 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rlRghCtx.fillStyle = 'rgb(200,200,200)';
   rlRghCtx.fillRect(0, 0, 256, 512);
 
-  // Dual tire-track rubber bands mimicking realistic left/right tyre widths (~1.6m apart)
+  // Subtle softened racing groove bands (avoid heavy shiny black tar stripes)
   const rngR = createRng(99173);
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 480; i++) {
     const band = rngR() > 0.5 ? 0.36 : 0.64;
     const x = (band + (rngR() - 0.5) * 0.24) * 256;
     const y = rngR() * 512;
-    const w = 8 + rngR() * 24;
-    const h = 40 + rngR() * 110;
-    const alpha = 0.035 + rngR() * 0.06;
-    rlColCtx.fillStyle = `rgba(14, 14, 16, ${alpha.toFixed(3)})`;
+    const w = 10 + rngR() * 26;
+    const h = 42 + rngR() * 110;
+    const alpha = 0.018 + rngR() * 0.032;
+    rlColCtx.fillStyle = `rgba(38, 44, 54, ${alpha.toFixed(3)})`;
     rlColCtx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
-    // Smooth rubber lowers roughness for low-angle sunset sheen
-    const rShade = Math.round(92 + rngR() * 52);
-    rlRghCtx.fillStyle = `rgba(${rShade},${rShade},${rShade},0.28)`;
+    const rShade = Math.round(178 + rngR() * 38);
+    rlRghCtx.fillStyle = `rgba(${rShade},${rShade},${rShade},0.22)`;
     rlRghCtx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
   }
-  // Center oil/heat shadow strip
   const oilGrad = rlColCtx.createLinearGradient(0, 0, 256, 0);
-  oilGrad.addColorStop(0.0, 'rgba(12,12,14,0)');
-  oilGrad.addColorStop(0.22, 'rgba(12,12,14,0.20)');
-  oilGrad.addColorStop(0.36, 'rgba(10,10,12,0.46)');
-  oilGrad.addColorStop(0.50, 'rgba(14,14,16,0.30)');
-  oilGrad.addColorStop(0.64, 'rgba(10,10,12,0.46)');
-  oilGrad.addColorStop(0.78, 'rgba(12,12,14,0.20)');
-  oilGrad.addColorStop(1.0, 'rgba(12,12,14,0)');
+  oilGrad.addColorStop(0.0, 'rgba(38,44,54,0)');
+  oilGrad.addColorStop(0.22, 'rgba(38,44,54,0.12)');
+  oilGrad.addColorStop(0.36, 'rgba(34,40,50,0.26)');
+  oilGrad.addColorStop(0.50, 'rgba(38,44,54,0.16)');
+  oilGrad.addColorStop(0.64, 'rgba(34,40,50,0.26)');
+  oilGrad.addColorStop(0.78, 'rgba(38,44,54,0.12)');
+  oilGrad.addColorStop(1.0, 'rgba(38,44,54,0)');
   rlColCtx.fillStyle = oilGrad;
   rlColCtx.fillRect(0, 0, 256, 512);
 
-  // Subtle edge taper fade mask so streaks look seamless
   const rghGrad = rlRghCtx.createLinearGradient(0, 0, 256, 0);
-  rghGrad.addColorStop(0, 'rgba(220,220,220,0.85)');
-  rghGrad.addColorStop(0.35, 'rgba(115,115,115,0.25)');
-  rghGrad.addColorStop(0.65, 'rgba(115,115,115,0.25)');
-  rghGrad.addColorStop(1, 'rgba(220,220,220,0.85)');
+  rghGrad.addColorStop(0, 'rgba(235,235,235,0.85)');
+  rghGrad.addColorStop(0.35, 'rgba(180,180,180,0.25)');
+  rghGrad.addColorStop(0.65, 'rgba(180,180,180,0.25)');
+  rghGrad.addColorStop(1, 'rgba(235,235,235,0.85)');
   rlRghCtx.fillStyle = rghGrad;
   rlRghCtx.fillRect(0, 0, 256, 512);
 
-  // 3. CRUSHED STONE / GRAVEL SHOULDER VERGE (256x256)
+  // 3. WARM SANDSTONE TRACKSIDE SHOULDER VERGE (256x256)
   const sSize = 256;
   const [shColC, shColCtx] = makeCanvas(sSize, sSize);
   const [shBmpC, shBmpCtx] = makeCanvas(sSize, sSize);
@@ -236,13 +233,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   for (let i = 0; i < sSize * sSize; i++) {
     const idx = i * 4;
     const n = rngS();
-    const base = 114 + (n - 0.5) * 44;
-    shColImg.data[idx] = Math.min(205, Math.max(55, base * 1.07));
-    shColImg.data[idx + 1] = Math.min(198, Math.max(52, base * 1.01));
-    shColImg.data[idx + 2] = Math.min(182, Math.max(46, base * 0.87));
+    const base = 178 + (n - 0.5) * 24;
+    shColImg.data[idx] = Math.min(228, Math.max(115, base * 1.07));
+    shColImg.data[idx + 1] = Math.min(218, Math.max(108, base * 0.99));
+    shColImg.data[idx + 2] = Math.min(188, Math.max(88, base * 0.80));
     shColImg.data[idx + 3] = 255;
 
-    const bv = Math.round(n * 255);
+    const bv = Math.round(110 + n * 52);
     shBmpImg.data[idx] = bv;
     shBmpImg.data[idx + 1] = bv;
     shBmpImg.data[idx + 2] = bv;
@@ -250,17 +247,17 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   shColCtx.putImageData(shColImg, 0, 0);
   shBmpCtx.putImageData(shBmpImg, 0, 0);
-  // Individual pebbles for crisp up-close detail
-  for (let p = 0; p < 1600; p++) {
+  // Soft warm sandstone pebbles
+  for (let p = 0; p < 1100; p++) {
     const px = rngS() * sSize;
     const py = rngS() * sSize;
-    const rad = 0.8 + rngS() * 2.1;
-    const shade = 85 + Math.floor(rngS() * 95);
-    shColCtx.fillStyle = `rgb(${shade + 8}, ${shade + 3}, ${shade - 8})`;
+    const rad = 1.0 + rngS() * 2.2;
+    const shade = 152 + Math.floor(rngS() * 64);
+    shColCtx.fillStyle = `rgb(${Math.min(240, shade + 14)}, ${Math.min(230, shade + 4)}, ${Math.max(100, shade - 22)})`;
     shColCtx.beginPath();
     shColCtx.arc(px, py, rad, 0, Math.PI * 2);
     shColCtx.fill();
-    shBmpCtx.fillStyle = `rgb(${150 + Math.floor(rngS() * 100)}, ${150 + Math.floor(rngS() * 100)}, ${150 + Math.floor(rngS() * 100)})`;
+    shBmpCtx.fillStyle = `rgb(${145 + Math.floor(rngS() * 65)}, ${145 + Math.floor(rngS() * 65)}, ${145 + Math.floor(rngS() * 65)})`;
     shBmpCtx.beginPath();
     shBmpCtx.arc(px, py, rad, 0, Math.PI * 2);
     shBmpCtx.fill();
@@ -321,18 +318,18 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const ch = 128 / rows;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      ckCtx.fillStyle = (r + c) % 2 === 0 ? '#ebeae4' : '#181a1f';
+      ckCtx.fillStyle = (r + c) % 2 === 0 ? '#f2ebdb' : '#343940';
       ckCtx.fillRect(c * cw, r * ch, cw, ch);
     }
   }
   // Subtle rubber tire scuffs across the checkered line
   const rngCk = createRng(8821);
-  for (let i = 0; i < 65; i++) {
-    ckCtx.fillStyle = `rgba(18, 18, 22, ${(0.08 + rngCk() * 0.16).toFixed(3)})`;
-    ckCtx.fillRect(rngCk() * 512, rngCk() * 128, 3 + rngCk() * 14, 18 + rngCk() * 60);
+  for (let i = 0; i < 45; i++) {
+    ckCtx.fillStyle = `rgba(38, 42, 48, ${(0.05 + rngCk() * 0.10).toFixed(3)})`;
+    ckCtx.fillRect(rngCk() * 512, rngCk() * 128, 3 + rngCk() * 12, 18 + rngCk() * 60);
   }
-  // Thin FIA red leading bar on bottom edge
-  ckCtx.fillStyle = '#c8342a';
+  // Warm terracotta leading bar on bottom edge
+  ckCtx.fillStyle = '#bd5638';
   ckCtx.fillRect(0, 118, 512, 10);
 
   // 6. PIT LANE SPEED LIMIT STENCIL ("60")

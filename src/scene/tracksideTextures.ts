@@ -46,14 +46,14 @@ interface BrandSpec {
 }
 
 const BRANDS: BrandSpec[] = [
-  { name: 'APEX TYRES', sub: 'SOFT · MEDIUM · HARD', bg: '#181c22', accent: '#d93829', fg: '#f4f6f8', stripe: '#f2c14e' },
-  { name: 'KRONOS OIL', sub: 'SYNTHETIC RACING FLUID', bg: '#12263a', accent: '#f08700', fg: '#ffffff', stripe: '#56a3e6' },
-  { name: 'VORTEX AERO', sub: 'CARBON ENGINEERING', bg: '#22262e', accent: '#2ec4b6', fg: '#f2f5f7', stripe: '#ffffff' },
-  { name: 'SOLARIS EV', sub: 'HYBRID POWERTRAINS', bg: '#103529', accent: '#e9c46a', fg: '#f5f8f6', stripe: '#40b883' },
-  { name: 'ALPINE CHRONO', sub: 'OFFICIAL TIMEKEEPER', bg: '#f0f1f4', accent: '#b82a24', fg: '#171a20', stripe: '#2f3e52' },
-  { name: 'VALKYRIE FUEL', sub: 'OCTANE 102', bg: '#8a1f1b', accent: '#f5f5f5', fg: '#ffffff', stripe: '#1a1d22' },
-  { name: 'NORDIC BANK', sub: 'PRIVATE CAPITAL', bg: '#1a2338', accent: '#7fb3e8', fg: '#eef3f9', stripe: '#c9a24b' },
-  { name: 'VELOCITY LIVE', sub: 'GLOBAL BROADCAST', bg: '#1e1c24', accent: '#e04f5f', fg: '#ffffff', stripe: '#f4a261' },
+  { name: 'APEX TYRES', sub: 'SOFT · MEDIUM · HARD', bg: '#373c42', accent: '#c25537', fg: '#f4eee0', stripe: '#e6be58' },
+  { name: 'KRONOS OIL', sub: 'SYNTHETIC RACING FLUID', bg: '#2f536e', accent: '#df8b36', fg: '#f6f0e2', stripe: '#7db8dc' },
+  { name: 'VORTEX AERO', sub: 'CARBON ENGINEERING', bg: '#455157', accent: '#489e8c', fg: '#f4eee0', stripe: '#e6decb' },
+  { name: 'SOLARIS EV', sub: 'HYBRID POWERTRAINS', bg: '#2e6346', accent: '#e4bd5c', fg: '#f5f0e2', stripe: '#6cc078' },
+  { name: 'ALPINE CHRONO', sub: 'OFFICIAL TIMEKEEPER', bg: '#f0eadb', accent: '#bd5638', fg: '#34322e', stripe: '#546c7d' },
+  { name: 'VALKYRIE FUEL', sub: 'OCTANE 102', bg: '#a44632', accent: '#f2ebdb', fg: '#f8f2e4', stripe: '#403b35' },
+  { name: 'NORDIC BANK', sub: 'PRIVATE CAPITAL', bg: '#36506b', accent: '#8cbbe0', fg: '#f2eee4', stripe: '#d4ae58' },
+  { name: 'VELOCITY LIVE', sub: 'GLOBAL BROADCAST', bg: '#423e45', accent: '#cf6554', fg: '#f6f0e2', stripe: '#eab066' },
 ];
 
 function fitTile(src: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
@@ -119,8 +119,8 @@ function createSponsorCanvas(brand: BrandSpec): HTMLCanvasElement {
 
   // Crisp descriptor subtitle
   ctx.fillStyle = brand.accent === brand.bg ? brand.fg : brand.stripe;
-  if (brand.bg === '#f0f1f4') {
-    ctx.fillStyle = '#485263';
+  if (brand.bg === '#f0eadb') {
+    ctx.fillStyle = '#5c5850';
   }
   ctx.font = '600 24px "JetBrains Mono", monospace';
   ctx.fillText(brand.sub, 520, 186);
@@ -131,26 +131,26 @@ function createSponsorCanvas(brand: BrandSpec): HTMLCanvasElement {
 function createTimingPylonTexture(maxAniso: number): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(256, 1024);
 
-  // Deep matte-black LED bezel backing
-  ctx.fillStyle = '#0d1015';
+  // Warm matte slate backing
+  ctx.fillStyle = '#2f353b';
   ctx.fillRect(0, 0, 256, 1024);
 
-  // Top crimson circuit banner
-  ctx.fillStyle = '#c43227';
+  // Top terracotta circuit banner
+  ctx.fillStyle = '#bd5638';
   ctx.fillRect(10, 12, 236, 98);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#f6efe0';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '800 32px "Space Grotesk", system-ui, sans-serif';
   ctx.fillText('APEX VALLEY', 128, 48);
   ctx.font = '600 18px "JetBrains Mono", monospace';
-  ctx.fillStyle = '#ffe5c4';
+  ctx.fillStyle = '#f8e6c8';
   ctx.fillText('LIVE TIMING · DRY', 128, 84);
 
   // Sub-header strip
-  ctx.fillStyle = '#1b2029';
+  ctx.fillStyle = '#3d454d';
   ctx.fillRect(10, 122, 236, 44);
-  ctx.fillStyle = '#9aa4b2';
+  ctx.fillStyle = '#c8c4b6';
   ctx.font = '600 18px "JetBrains Mono", monospace';
   ctx.fillText('POS  TEAM     GAP', 128, 145);
 
@@ -237,12 +237,12 @@ function createFlagCanvas(designIndex: number): HTMLCanvasElement {
       }
     }
   } else if (designIndex === 1) {
-    // Apex Valley circuit crimson & slate banner
-    ctx.fillStyle = '#1b2028';
+    // Apex Valley circuit terracotta & coastal slate banner
+    ctx.fillStyle = '#3b434a';
     ctx.fillRect(0, 0, 512, 320);
-    ctx.fillStyle = '#c43227';
+    ctx.fillStyle = '#bd5638';
     ctx.fillRect(0, 0, 512, 108);
-    ctx.fillStyle = '#f4f5f7';
+    ctx.fillStyle = '#f2ebdb';
     ctx.fillRect(0, 108, 512, 22);
     ctx.font = '800 54px "Space Grotesk", system-ui, sans-serif';
     ctx.textAlign = 'center';
