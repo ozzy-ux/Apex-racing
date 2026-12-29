@@ -266,47 +266,47 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     shBmpCtx.fill();
   }
 
-  // 4. EUROPEAN MEADOW GRASS TURF (512x512 neutral value-rich so vertex colors drive biome!)
+  // 4. PAINTERLY MEADOW GRASS TURF (bright clean neutral so *The Witness* vertex biome shines vividly!)
   const gSize = 512;
   const [gColC, gColCtx] = makeCanvas(gSize, gSize);
   const [gBmpC, gBmpCtx] = makeCanvas(gSize, gSize);
   const [gRghC, gRghCtx] = makeCanvas(gSize, gSize);
   const rngG = createRng(7331);
-  gColCtx.fillStyle = '#aeb39d';
+  gColCtx.fillStyle = '#e7eadc';
   gColCtx.fillRect(0, 0, gSize, gSize);
-  gBmpCtx.fillStyle = '#7c7c7c';
+  gBmpCtx.fillStyle = '#808080';
   gBmpCtx.fillRect(0, 0, gSize, gSize);
-  gRghCtx.fillStyle = '#e0e0e0';
+  gRghCtx.fillStyle = '#ececec';
   gRghCtx.fillRect(0, 0, gSize, gSize);
 
-  // Organic soil & clover dappling
-  for (let i = 0; i < 420; i++) {
+  // Soft painterly sunlit & meadow-shade patches
+  for (let i = 0; i < 320; i++) {
     const x = rngG() * gSize;
     const y = rngG() * gSize;
-    const r = 10 + rngG() * 34;
-    const dark = rngG() > 0.45;
-    gColCtx.fillStyle = dark ? 'rgba(92, 108, 72, 0.14)' : 'rgba(176, 178, 128, 0.12)';
+    const r = 14 + rngG() * 38;
+    const light = rngG() > 0.48;
+    gColCtx.fillStyle = light ? 'rgba(255, 252, 232, 0.16)' : 'rgba(182, 196, 168, 0.14)';
     gColCtx.beginPath();
     gColCtx.arc(x, y, r, 0, Math.PI * 2);
     gColCtx.fill();
   }
-  // Fine blades of grass (multi-directional strokes for crisp close-up)
-  for (let i = 0; i < 6500; i++) {
+  // Delicate painterly grass wisps (clean rhythm without gritty dark noise)
+  for (let i = 0; i < 2800; i++) {
     const x = rngG() * gSize;
     const y = rngG() * gSize;
-    const len = 3 + rngG() * 7;
-    const ang = rngG() * Math.PI * 2;
-    const v = 130 + Math.floor(rngG() * 95);
-    gColCtx.strokeStyle = `rgba(${Math.round(v * 0.86)}, ${v}, ${Math.round(v * 0.68)}, 0.42)`;
-    gColCtx.lineWidth = 1.1;
+    const len = 4 + rngG() * 8;
+    const ang = -Math.PI * 0.5 + (rngG() - 0.5) * 1.1;
+    const v = 202 + Math.floor(rngG() * 48);
+    gColCtx.strokeStyle = `rgba(${Math.round(v * 0.96)}, ${v}, ${Math.round(v * 0.88)}, 0.34)`;
+    gColCtx.lineWidth = 1.6;
     gColCtx.beginPath();
     gColCtx.moveTo(x, y);
     gColCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
     gColCtx.stroke();
 
-    const bv = 95 + Math.floor(rngG() * 145);
+    const bv = 112 + Math.floor(rngG() * 75);
     gBmpCtx.strokeStyle = `rgb(${bv},${bv},${bv})`;
-    gBmpCtx.lineWidth = 1.0;
+    gBmpCtx.lineWidth = 1.2;
     gBmpCtx.beginPath();
     gBmpCtx.moveTo(x, y);
     gBmpCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);

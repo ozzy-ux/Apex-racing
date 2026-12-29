@@ -650,12 +650,14 @@ function buildTerrainLayer(
   const count = posAttr.count;
   const colors = new Float32Array(count * 3);
 
-  const cMownLight = new THREE.Color('#6a7b45');
-  const cMownDark = new THREE.Color('#5a6b3b');
-  const cMeadow = new THREE.Color('#4f6134');
-  const cDryVerge = new THREE.Color('#867b54');
-  const cForestSlope = new THREE.Color('#344528');
-  const cHighRock = new THREE.Color('#60635d');
+  const cMownLight = new THREE.Color('#6eab35');
+  const cMownDark = new THREE.Color('#538e2d');
+  const cMeadow = new THREE.Color('#4e8a32');
+  const cGoldenMeadow = new THREE.Color('#bfa42c');
+  const cAutumnFloor = new THREE.Color('#c97e2a');
+  const cDryVerge = new THREE.Color('#baa55c');
+  const cForestSlope = new THREE.Color('#366b38');
+  const cHighRock = new THREE.Color('#9b8f74');
   const tmp = new THREE.Color();
 
   for (let i = 0; i < count; i++) {
@@ -672,14 +674,14 @@ function buildTerrainLayer(
 
     posAttr.setY(i, y);
 
-    // Biome vertex coloring (gives rich semi-realistic European countryside depth!)
+    // *The Witness* sunlit biome vertex coloring matching the feathery leaf-cloud groves
     const nLarge = fbm2D(x * 0.008 + 3.1, z * 0.008 - 11.7, 3);
     const nFine = fbm2D(x * 0.032 - 5.2, z * 0.032 + 7.9, 2);
 
     const nearest = queryNearestTrack(x, z, circuit);
     const pit = queryNearestPit(x, z, circuit);
 
-    // Subtle alternating mown lawn stripes in infield
+    // Subtle sunlit alternating lawn stripes in infield
     const stripeWave = Math.sin(x * 0.42);
     const infieldZone = nearest.distance < 78 && y < 22 ? 1 : 0;
 
@@ -689,28 +691,36 @@ function buildTerrainLayer(
       tmp.copy(cMeadow);
     }
 
-    // Dappled organic hillside meadow variation (clamp lerp to prevent negative extrapolation)
-    const darkMix = THREE.MathUtils.clamp((nLarge - 0.5) * 0.35 + 0.12, 0, 1);
-    tmp.lerp(cMownDark, darkMix);
-    tmp.lerp(cDryVerge, THREE.MathUtils.clamp((nFine - 0.56) * 0.42, 0, 1));
+    // Broad warm golden-wheat meadows weaving between emerald grass patches
+    const goldMix = THREE.MathUtils.clamp((nLarge - 0.36) * 0.92, 0, 0.72);
+    tmp.lerp(cGoldenMeadow, goldMix);
+    tmp.lerp(cDryVerge, THREE.MathUtils.clamp((nFine - 0.56) * 0.36, 0, 0.35));
 
-    // Sun-worn ochre edge right outside trackside gravel shoulder
-    if (nearest.distance < nearest.sample.halfWidth + 7.5 || pit.distance < pit.halfWidth + 4.5) {
-      const edgeT = 1 - Math.max(0, (nearest.distance - (nearest.sample.halfWidth + 1.5)) / 6.0);
-      tmp.lerp(cDryVerge, THREE.MathUtils.clamp(edgeT * 0.65, 0, 0.65));
+    // Warm autumn ochre leaf-carpet beneath the west/northwest golden-orange birch grove!
+    const biomeNoise = fbm2D(x * 0.0042 + 2.7, z * 0.0042 - 1.9, 2);
+    const westBias = x < -45 ? Math.min(0.45, (-45 - x) / 360) : -0.10;
+    const autumnFloorT = THREE.MathUtils.clamp((biomeNoise + westBias - 0.66) * 3.8, 0, 0.78);
+    if (autumnFloorT > 0) {
+      tmp.lerp(cAutumnFloor, autumnFloorT);
     }
 
-    // Darker forested outer hills & high ridges
+    // Sun-baked sandy verge edge right outside trackside gravel shoulder
+    if (nearest.distance < nearest.sample.halfWidth + 7.5 || pit.distance < pit.halfWidth + 4.5) {
+      const edgeT = 1 - Math.max(0, (nearest.distance - (nearest.sample.halfWidth + 1.5)) / 6.0);
+      tmp.lerp(cDryVerge, THREE.MathUtils.clamp(edgeT * 0.58, 0, 0.58));
+    }
+
+    // Deeper lush emerald-sage outer hillsides & ridges
     const radial = Math.hypot(x * 0.9, z * 1.15);
     if (radial > 300 || y > 24) {
       const forestT = Math.min(1, Math.max((radial - 300) / 180, (y - 24) / 38));
-      tmp.lerp(cForestSlope, forestT * 0.78);
+      tmp.lerp(cForestSlope, forestT * 0.68);
     }
 
-    // Subtle limestone rock on tallest distant ridge peaks
+    // Warm pale sandstone limestone on tallest distant ridge peaks
     if (y > 68) {
       const rockT = Math.min(1, (y - 68) / 85);
-      tmp.lerp(cHighRock, rockT * 0.62);
+      tmp.lerp(cHighRock, rockT * 0.55);
     }
 
     colors[i * 3] = tmp.r;
@@ -735,10 +745,11 @@ function buildTerrainLayer(
     color: 0xffffff,
     map: textures.grassMap,
     bumpMap: textures.grassBump,
-    bumpScale: isOuterSkirt ? 0.08 : 0.14,
+    bumpScale: isOuterSkirt ? 0.04 : 0.08,
     roughnessMap: textures.grassRoughness,
-    roughness: 0.96,
+    roughness: 0.95,
     metalness: 0.0,
+    envMapIntensity: 0.22,
     vertexColors: true,
   });
 
