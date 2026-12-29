@@ -200,25 +200,36 @@ export function buildFoliageLayout(
   const grassTufts: GrassTuftSpec[] = [];
   const rocks: RockSpec[] = [];
 
-  // 1. Alpine Pines / Plume & Grove trees wrapping valley ridges, back loop & distant hills
+  // 1. Primary Grove & Plume trees wrapping valley ridges, back loop & distant hills
   let pineAttempts = 0;
-  const targetPines = 1240;
-  while (pines.length < targetPines && pineAttempts < 24000) {
+  const targetPines = 1580;
+  while (pines.length < targetPines && pineAttempts < 32000) {
     pineAttempts++;
-    // Mix inner-hillside groves & lush outer valley forest rim centered around the 3 km loop
-    const isOuter = rng() < 0.62;
-    const angle = rng() * Math.PI * 2;
-    const radius = isOuter ? 430 + rng() * 420 : 95 + rng() * 390;
-    const x = Math.cos(angle) * radius * 1.18;
-    const z = -195 + Math.sin(angle) * radius * 0.92;
+    const isOuter = rng() < 0.56;
+    let x: number;
+    let z: number;
 
-    // Organic woodland grove noise mask so meadows and forests breathe naturally
-    const forestMask = fbm2D(x * 0.0058 + 5.2, z * 0.0058 + 8.7, 3);
-    if (!isOuter && forestMask < 0.40) continue;
-    if (isOuter && forestMask < 0.26) continue;
+    // 48% buddy-spawn near an existing tree to build tight, layered *Witness* groves instead of polka dots
+    if (pines.length > 24 && rng() < 0.48) {
+      const anchor = pines[Math.floor(rng() * pines.length)];
+      const a = rng() * Math.PI * 2;
+      const d = 6.2 + rng() * 11.5;
+      x = anchor.x + Math.cos(a) * d;
+      z = anchor.z + Math.sin(a) * d;
+    } else {
+      const angle = rng() * Math.PI * 2;
+      const radius = isOuter ? 410 + rng() * 460 : 95 + rng() * 390;
+      x = Math.cos(angle) * radius * 1.18;
+      z = -195 + Math.sin(angle) * radius * 0.92;
+
+      // Organic woodland grove noise mask so meadows and forests breathe naturally
+      const forestMask = fbm2D(x * 0.0058 + 5.2, z * 0.0058 + 8.7, 3);
+      if (!isOuter && forestMask < 0.40) continue;
+      if (isOuter && forestMask < 0.24) continue;
+    }
 
     // Keep the immediate infield meadow south of the mid-valley S-curves partially open for grand sightlines
-    if (x > -175 && x < 145 && z > -65 && z < 35 && rng() < 0.78) continue;
+    if (x > -175 && x < 145 && z > -65 && z < 35 && rng() < 0.80) continue;
 
     if (!isClearOfPropsAndBuildings(x, z, 6.5)) continue;
 
@@ -230,10 +241,10 @@ export function buildFoliageLayout(
     const pit = queryNearestPit(x, z, circuit);
     if (pit.distance < pit.halfWidth + 8.5) continue;
 
-    // Keep trees comfortably spaced (allow slightly denser clusters on outer hills)
-    const minSpace = isOuter ? 7.6 : 8.2;
+    // Tighter spacing so neighboring canopies softly interlock into lush woodland masses
+    const minSpace = isOuter ? 5.6 : 6.2;
     let tooClose = false;
-    for (let i = Math.max(0, pines.length - 160); i < pines.length; i++) {
+    for (let i = Math.max(0, pines.length - 260); i < pines.length; i++) {
       if (Math.hypot(x - pines[i].x, z - pines[i].z) < minSpace) {
         tooClose = true;
         break;
@@ -242,7 +253,12 @@ export function buildFoliageLayout(
     if (tooClose) continue;
 
     const y = getTerrainHeight(x, z, circuit);
-    const height = (isOuter ? 13.5 : 10.5) + rng() * 9.5;
+    // Mix tall canopy trees with shorter young understory siblings for natural height stepping
+    const isSubTree = rng() < 0.28;
+    const baseH = isOuter ? 13.5 : 10.2;
+    const height = isSubTree
+      ? (baseH * 0.62) + rng() * 3.8
+      : baseH + rng() * 9.8;
     pines.push({
       x,
       y: y - 0.35, // seat trunk firmly into sloped hillsides
@@ -250,24 +266,34 @@ export function buildFoliageLayout(
       height,
       radius: height * (0.24 + rng() * 0.06),
       rotationY: rng() * Math.PI * 2,
-      tiltX: (rng() - 0.5) * 0.06,
-      tiltZ: (rng() - 0.5) * 0.06,
+      tiltX: (rng() - 0.5) * 0.055,
+      tiltZ: (rng() - 0.5) * 0.055,
       colorHex: PINE_PALETTE[Math.floor(rng() * PINE_PALETTE.length)],
     });
   }
 
   // 2. Broadleaf / Deciduous Trees (lower valley groves, grandstand flanks, paddock edge accents)
   let oakAttempts = 0;
-  const targetOaks = 240;
-  while (broadleafs.length < targetOaks && oakAttempts < 7800) {
+  const targetOaks = 340;
+  while (broadleafs.length < targetOaks && oakAttempts < 11000) {
     oakAttempts++;
-    const x = (rng() - 0.5) * 1240;
-    const z = -195 + (rng() - 0.5) * 860;
-    const radial = Math.hypot(x * 0.80, (z + 195) * 0.94);
-    if (radial > 610) continue;
+    let x: number;
+    let z: number;
 
-    const groveMask = fbm2D(x * 0.0072 - 11.4, z * 0.0072 + 3.1, 3);
-    if (groveMask < 0.40) continue;
+    if (broadleafs.length > 10 && rng() < 0.44) {
+      const anchor = broadleafs[Math.floor(rng() * broadleafs.length)];
+      const a = rng() * Math.PI * 2;
+      const d = 6.5 + rng() * 12.0;
+      x = anchor.x + Math.cos(a) * d;
+      z = anchor.z + Math.sin(a) * d;
+    } else {
+      x = (rng() - 0.5) * 1240;
+      z = -195 + (rng() - 0.5) * 860;
+      const groveMask = fbm2D(x * 0.0072 - 11.4, z * 0.0072 + 3.1, 3);
+      if (groveMask < 0.38) continue;
+    }
+    const radial = Math.hypot(x * 0.80, (z + 195) * 0.94);
+    if (radial > 620) continue;
 
     if (!isClearOfPropsAndBuildings(x, z, 7.0)) continue;
 
@@ -280,14 +306,14 @@ export function buildFoliageLayout(
 
     let tooClose = false;
     for (const p of pines) {
-      if (Math.hypot(x - p.x, z - p.z) < 7.2) {
+      if (Math.hypot(x - p.x, z - p.z) < 5.8) {
         tooClose = true;
         break;
       }
     }
     if (tooClose) continue;
     for (const o of broadleafs) {
-      if (Math.hypot(x - o.x, z - o.z) < 8.5) {
+      if (Math.hypot(x - o.x, z - o.z) < 6.4) {
         tooClose = true;
         break;
       }
@@ -295,13 +321,13 @@ export function buildFoliageLayout(
     if (tooClose) continue;
 
     const y = getTerrainHeight(x, z, circuit);
-    const height = 8.4 + rng() * 5.6;
+    const height = 7.4 + rng() * 6.8;
     broadleafs.push({
       x,
       y: y - 0.3,
       z,
       height,
-      crownRadius: 3.1 + rng() * 1.9,
+      crownRadius: 3.1 + rng() * 2.0,
       rotationY: rng() * Math.PI * 2,
       tiltX: (rng() - 0.5) * 0.05,
       tiltZ: (rng() - 0.5) * 0.05,
@@ -337,21 +363,21 @@ export function buildFoliageLayout(
     });
   }
 
-  // 3. Bushes / Shrubs tucked at forest edges & trackside banks (never blocking asphalt/gravel!)
+  // 3. Bushes / Shrubs tucked at forest edges, trunk bases & trackside banks (never blocking asphalt/gravel!)
   let bushAttempts = 0;
-  while (bushes.length < 360 && bushAttempts < 5200) {
+  while (bushes.length < 560 && bushAttempts < 8200) {
     bushAttempts++;
-    const x = (rng() - 0.5) * 1240;
-    const z = -195 + (rng() - 0.5) * 880;
-    if (Math.hypot(x * 0.80, (z + 195) * 0.94) > 640) continue;
+    let bx = (rng() - 0.5) * 1240;
+    let bz = -195 + (rng() - 0.5) * 880;
+    if (Math.hypot(bx * 0.80, (bz + 195) * 0.94) > 640) continue;
 
-    // 45% cluster near an existing tree, 55% natural meadow patch
-    let bx = x;
-    let bz = z;
-    if (rng() < 0.45 && pines.length > 0) {
-      const src = pines[Math.floor(rng() * pines.length)];
+    // 72% tuck right around tree trunks & grove perimeters to ground trees into the meadow
+    const allTreesCount = pines.length + broadleafs.length;
+    if (rng() < 0.72 && allTreesCount > 0) {
+      const pickIdx = Math.floor(rng() * allTreesCount);
+      const src = pickIdx < pines.length ? pines[pickIdx] : broadleafs[pickIdx - pines.length];
       const a = rng() * Math.PI * 2;
-      const d = 3.5 + rng() * 5.0;
+      const d = 1.6 + rng() * 4.8;
       bx = src.x + Math.cos(a) * d;
       bz = src.z + Math.sin(a) * d;
     }
@@ -365,14 +391,14 @@ export function buildFoliageLayout(
     const pit = queryNearestPit(bx, bz, circuit);
     if (pit.distance < pit.halfWidth + 4.2) continue;
 
-    const s = 0.85 + rng() * 1.25;
+    const s = 0.82 + rng() * 1.32;
     bushes.push({
       x: bx,
-      y: getTerrainHeight(bx, bz, circuit) - 0.15,
+      y: getTerrainHeight(bx, bz, circuit) - 0.16,
       z: bz,
-      scaleX: s * (0.9 + rng() * 0.35),
-      scaleY: s * (0.65 + rng() * 0.35),
-      scaleZ: s * (0.9 + rng() * 0.35),
+      scaleX: s * (0.9 + rng() * 0.38),
+      scaleY: s * (0.64 + rng() * 0.38),
+      scaleZ: s * (0.9 + rng() * 0.38),
       rotationY: rng() * Math.PI * 2,
       colorHex: BUSH_PALETTE[Math.floor(rng() * BUSH_PALETTE.length)],
     });

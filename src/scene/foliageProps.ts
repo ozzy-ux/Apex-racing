@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type CircuitData, fbm2D } from './trackMath';
 import { buildFoliageLayout, type FoliageLayout, type FoliagePrebuiltLayouts } from './foliageMath';
-import {
-  buildCoveragePreservingMipmaps,
-  type FoliageTextureSet,
-} from './foliageTextures';
+import type { FoliageTextureSet } from './foliageTextures';
 
 export interface Step5BuildResult {
   group: THREE.Group;
@@ -18,60 +15,53 @@ export interface Step5BuildResult {
 const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
 const _cBottom = new THREE.Color();
+const _cMid = new THREE.Color();
 const _cTop = new THREE.Color();
 const _cMix = new THREE.Color();
-const _pos = new THREE.Vector3();
+const _lobeNrm = new THREE.Vector3();
+const _crownNrm = new THREE.Vector3();
 const _nrm = new THREE.Vector3();
 
-// *The Witness* color-blocked biome palettes (from lush emerald/lime to blazing autumn gold/crimson).
+// *The Witness* sunlit Mediterranean grove palettes — rich, balanced, zero chalky whites or muddy teal
 const GREEN_GROVE_PALETTE = [
-  0x3b8429, // classic Witness emerald
-  0x5ba82d, // bright sunlit leaf green
-  0x2c6626, // deep forest shadow green
-  0x7dc232, // glowing sunlit lime
-  0x48932b, // mid meadow green
-  0x235227, // rich dark pine green
+  0x47962b, // classic Witness emerald
+  0x66b430, // bright sunlit leaf green
+  0x33752a, // deep lush pine-emerald
+  0x84c436, // glowing sunlit chartreuse-lime
+  0x54a22e, // rich mid meadow green
+  0x2c6427, // deep canopy forest green
+  0x70ae34, // warm olive-meadow green
 ];
 
 const AUTUMN_GROVE_PALETTE = [
-  0xf5921d, // blazing saffron-orange
-  0xf4be26, // sunlit golden yellow
-  0xea711a, // warm amber-tangerine
-  0xdeb428, // honey gold
-  0xdc3e24, // fiery vermilion-orange
-  0xf7a822, // radiant marigold
+  0xf29620, // blazing saffron-orange
+  0xf2be2a, // sunlit golden yellow
+  0xe6721c, // warm amber-tangerine
+  0xdfa928, // honey gold
+  0xdc4424, // fiery vermilion maple
+  0xf5ad24, // radiant marigold
 ];
 
-const RUBY_ACCENT_PALETTE = [0xa81f24, 0x941920, 0xbd2a2c];
-const BLOSSOM_ACCENT_PALETTE = [0xedf2d6, 0xf3efcf, 0xdce8cc, 0xf0e4d6];
+const RUBY_ACCENT_PALETTE = [0xb62828, 0x9c1e22, 0xc7362e];
+const BLOSSOM_ACCENT_PALETTE = [0xebe8cf, 0xe4e8c9, 0xede2d1, 0xdce4c4];
 
 const BUSH_GREEN_PALETTE = [
-  0x599f2c, // sunlit Witness shrub green
-  0x468829, // lush mid emerald shrub
-  0x76b830, // bright lime-olive tuft
-  0x3b762a, // deep soft moss shrub
-  0x84b534, // golden-green meadow shrub
+  0x5ea32d, // sunlit Witness shrub green
+  0x4a8e2a, // lush mid emerald shrub
+  0x78b932, // bright lime-olive tuft
+  0x3e7a2a, // deep soft moss shrub
+  0x82b334, // golden-green meadow shrub
 ];
 
 const BUSH_AUTUMN_PALETTE = [
-  0xea9a22, // warm marigold shrub
-  0xdc7720, // amber-orange shrub
-  0xd7ab2c, // golden-wheat shrub
-  0xc95f24, // russet autumn shrub
+  0xe69824, // warm marigold shrub
+  0xd97422, // amber-orange shrub
+  0xd6a62c, // golden-wheat shrub
+  0xc45e24, // russet autumn shrub
 ];
 
-const TUFT_GREEN_PALETTE = [
-  0x73b334,
-  0x88c03c,
-  0x9ebd38,
-  0x5c9b30,
-];
-
-const TUFT_AUTUMN_PALETTE = [
-  0xcfb034,
-  0xc4952c,
-  0xd9a83c,
-];
+const TUFT_GREEN_PALETTE = [0x73b334, 0x88c03c, 0x9ebd38, 0x5c9b30];
+const TUFT_AUTUMN_PALETTE = [0xcfb034, 0xc4952c, 0xd9a83c];
 
 const LIMESTONE_BOULDER_PALETTE = [
   0xd2cbb8, // warm pale limestone
@@ -93,127 +83,170 @@ function mulberry32(seed: number): () => number {
 }
 
 /**
- * Generates *The Witness*-style feathery cottony leaf-cluster puff texture (256x256)
- * with coverage-preserving mipmaps and RGB edge bleeding so alpha-tested cards stay
- * lush, pillowy, and halo-free at every distance.
+ * Generates a crisp pale silver-ivory birch bark texture with subtle dark horizontal
+ * lenticel bands for autumn/blossom groves (inspired by *The Witness*).
  */
-function createWitnessLeafPuffTexture(alphaTest = 0.44): THREE.DataTexture {
+function createBirchBarkTexture(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
   const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
 
-  const rng = mulberry32(51923);
-  const cx = size * 0.5;
-  const cy = size * 0.5;
+  const b = document.createElement('canvas');
+  b.width = size;
+  b.height = size;
+  const bctx = b.getContext('2d')!;
 
-  // Build an irregular airy cloud silhouette from overlapping scalloped leaf blobs
-  const drawLeafBlob = (
-    x: number,
-    y: number,
-    rx: number,
-    ry: number,
-    rot: number,
-    r: number,
-    g: number,
-    b: number,
-    alpha = 1
-  ) => {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    ctx.fillStyle = `rgba(${r},${g},${b},${alpha})`;
+  const rng = mulberry32(61421);
+
+  ctx.fillStyle = '#ddd6c7';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#909090';
+  bctx.fillRect(0, 0, size, size);
+
+  // Subtle vertical cream/warm-grey mottling
+  for (let i = 0; i < 65; i++) {
+    const x = rng() * size;
+    const w = 4 + rng() * 14;
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(244, 240, 232, 0.35)' : 'rgba(176, 165, 148, 0.28)';
+    ctx.fillRect(x, 0, w, size);
+  }
+
+  // Characteristic dark horizontal birch lenticels & diamond knots
+  for (let i = 0; i < 120; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const w = 10 + rng() * 34;
+    const h = 1.6 + rng() * 3.8;
+    const dark = 56 + Math.floor(rng() * 52);
+    ctx.fillStyle = `rgba(${dark + 10}, ${dark + 4}, ${dark - 2}, ${0.42 + rng() * 0.4})`;
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, w * 0.5, h * 0.5, (rng() - 0.5) * 0.08, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-  };
 
-  // Pass 1: Dense inner cloud shadow core (deep plush interior pockets)
-  for (let i = 0; i < 68; i++) {
-    const a = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.7) * size * 0.27;
-    const x = cx + Math.cos(a) * rad;
-    const y = cy + Math.sin(a) * rad + size * 0.03;
-    const rx = 18 + rng() * 16;
-    const ry = 14 + rng() * 13;
-    const lum = 188 + Math.round(rng() * 34);
-    drawLeafBlob(x, y, rx, ry, rng() * Math.PI, lum - 6, lum, lum - 2, 1);
+    bctx.fillStyle = 'rgba(34,34,34,0.6)';
+    bctx.beginPath();
+    bctx.ellipse(x, y, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+    bctx.fill();
   }
 
-  // Pass 2: Mid leafy puff lobes defining soft organic bumpy cloud perimeter
-  const lobeCenters = 9;
-  for (let l = 0; l < lobeCenters; l++) {
-    const la = (l / lobeCenters) * Math.PI * 2 + (rng() - 0.5) * 0.45;
-    const lDist = size * (0.16 + rng() * 0.14);
-    const lx = cx + Math.cos(la) * lDist;
-    const ly = cy + Math.sin(la) * lDist * 0.92;
-    const up = Math.max(0, Math.min(1, 1 - ly / size));
+  // Darker papery base band streaks
+  for (let i = 0; i < 28; i++) {
+    const x = rng() * size;
+    const y = size * 0.72 + rng() * size * 0.28;
+    const w = 6 + rng() * 20;
+    const h = 8 + rng() * 26;
+    ctx.fillStyle = 'rgba(72, 62, 52, 0.24)';
+    ctx.fillRect(x, y, w, h);
+  }
 
-    for (let i = 0; i < 16; i++) {
-      const a = rng() * Math.PI * 2;
-      const rad = Math.pow(rng(), 0.65) * size * 0.125;
-      const x = lx + Math.cos(a) * rad;
-      const y = ly + Math.sin(a) * rad;
-      const rx = 9 + rng() * 11;
-      const ry = 7 + rng() * 9;
-      const lum = Math.min(255, Math.round(196 + up * 48 + (rng() - 0.4) * 24));
-      drawLeafBlob(
-        x,
-        y,
-        rx,
-        ry,
-        rng() * Math.PI,
-        Math.min(255, lum + Math.round(up * 6)),
-        lum,
-        Math.max(0, lum - Math.round(up * 6)),
-        1
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+  const bump = new THREE.CanvasTexture(b);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+
+  return { map, bump };
+}
+
+/**
+ * Enhances a standard PBR material with pole-free 3D painterly leaf-cluster micro-variation
+ * and warm sunlit subsurface translucency wrap so volumetric lobes look plush, velvety,
+ * and glowing in Golden, Overcast, and Dusk moods alike (zero UV seams, zero flat-card edges).
+ */
+function applyWitnessFoliageShader(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'witness-volumetric-foliage-v2';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec3 vFoliageLocalPos;
+        varying vec3 vFoliageWorldNormal;
+        varying vec3 vFoliageViewPos;
+        `
+      )
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
+        #include <begin_vertex>
+        vFoliageLocalPos = position;
+        vec3 instNrm = normal;
+        #ifdef USE_INSTANCING
+          instNrm = mat3(instanceMatrix) * instNrm;
+        #endif
+        vFoliageWorldNormal = normalize(mat3(modelMatrix) * instNrm);
+        `
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        /* glsl */ `
+        #include <worldpos_vertex>
+        vFoliageViewPos = (viewMatrix * worldPosition).xyz;
+        `
       );
-    }
-  }
 
-  // Pass 3: Round cottony outer leaf tufts around the silhouette edge (no spiky radial rays!)
-  for (let i = 0; i < 125; i++) {
-    const a = rng() * Math.PI * 2;
-    const lobeWave = 0.88 + 0.14 * Math.sin(a * 5 + 0.7) + 0.09 * Math.cos(a * 3 - 0.4);
-    const rad = (0.25 + rng() * 0.14) * size * lobeWave;
-    const x = cx + Math.cos(a) * rad;
-    const y = cy + Math.sin(a) * rad * 0.94;
-    if (x < 12 || x > size - 12 || y < 12 || y > size - 12) continue;
-    const up = Math.max(0, Math.min(1, 1 - y / size));
-    const rx = 7.5 + rng() * 7.0;
-    const ry = 6.5 + rng() * 6.5;
-    const lum = Math.min(255, Math.round(202 + up * 48 + (rng() - 0.4) * 22));
-    drawLeafBlob(
-      x,
-      y,
-      rx,
-      ry,
-      rng() * Math.PI,
-      Math.min(255, lum + Math.round(up * 8)),
-      lum,
-      Math.max(0, lum - Math.round(up * 8)),
-      1
-    );
-  }
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        varying vec3 vFoliageLocalPos;
+        varying vec3 vFoliageWorldNormal;
+        varying vec3 vFoliageViewPos;
 
-  const rgba = ctx.getImageData(0, 0, size, size).data;
-  const mipmaps = buildCoveragePreservingMipmaps(rgba, size, alphaTest);
+        float witnessDapple(vec3 p) {
+          float n1 = sin(p.x * 19.0 + p.y * 13.0) * cos(p.z * 17.0 - p.x * 11.0);
+          float n2 = sin(p.y * 31.0 - p.z * 23.0 + p.x * 19.0);
+          float n3 = cos(p.x * 47.0 + p.z * 43.0 - p.y * 37.0);
+          return (n1 * 0.50 + n2 * 0.32 + n3 * 0.18);
+        }
+        `
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        // Crisp 3D painterly leaf-cluster stipple breaks up smooth sphere shading into lush painted foliage
+        float dapple = witnessDapple(vFoliageLocalPos * 1.45);
+        float fineLeaf = witnessDapple(vFoliageLocalPos * 3.8 + vec3(4.1, -2.3, 1.7));
+        float micro = witnessDapple(vFoliageLocalPos * 7.2 + vec3(-1.9, 3.4, -2.8));
+        float tuft = smoothstep(-0.62, 0.58, dapple * 0.62 + fineLeaf * 0.28 + micro * 0.10);
+        // Distinct cool-shadow pocket vs sunlit warm leaf-tip contrast like *The Witness*
+        float stipple = mix(0.84, 1.14, tuft);
+        diffuseColor.rgb *= stipple;
+        diffuseColor.rgb = mix(
+          diffuseColor.rgb * vec3(0.92, 0.98, 1.04),
+          diffuseColor.rgb * vec3(1.09, 1.05, 0.90),
+          tuft
+        );
+        `
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        /* glsl */ `
+        #include <lights_fragment_end>
+        // Velvety *The Witness* wrap-lighting & warm backlit canopy translucency
+        #if NUM_DIR_LIGHTS > 0
+          vec3 wSunDir = normalize(directionalLights[0].direction);
+          vec3 wSunCol = directionalLights[0].color;
+          float ndl = dot(normal, wSunDir);
+          float wrapSun = clamp((ndl + 0.58) / 1.58, 0.0, 1.0);
+          vec3 viewDirFrag = normalize(-vViewPosition);
+          float backLit = pow(clamp(dot(viewDirFrag, -wSunDir), 0.0, 1.0), 2.4);
+          float rimLift = pow(1.0 - clamp(dot(normal, viewDirFrag), 0.0, 1.0), 2.2);
+          float upMask = smoothstep(-0.35, 0.78, vFoliageWorldNormal.y);
 
-  const tex = new THREE.DataTexture(mipmaps[0].data, size, size, THREE.RGBAFormat);
-  tex.mipmaps = mipmaps as unknown as ImageData[];
-  tex.generateMipmaps = false;
-  tex.flipY = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 2;
-  tex.needsUpdate = true;
-  return tex;
+          // Warm golden-green scatter through sunlit outer canopy edges
+          float sssAmt = (wrapSun * 0.12 + backLit * 0.22 + rimLift * upMask * 0.14);
+          reflectedLight.directDiffuse += diffuseColor.rgb * wSunCol * sssAmt;
+        #endif
+        `
+      );
+  };
 }
 
 function normalizeForMergeWithColor(g: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -240,6 +273,545 @@ function normalizeForMergeWithColor(g: THREE.BufferGeometry): THREE.BufferGeomet
   return nonIndexed;
 }
 
+interface LobeSpec {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  detail?: number;
+  bumpAmp?: number;
+  phase?: number;
+}
+
+/**
+ * Builds a plush, volumetric *The Witness* cloud canopy from overlapping organically
+ * sculpted 3D lobes (zero flat cards, zero razor-thin edge-on slivers from any angle!).
+ * Normals blend each puff's rounded shape with a unified crown dome normal so the tree
+ * reads as one rich, sunlit cushion with crisp overlapping sub-cluster highlights.
+ */
+function buildWitnessVolumetricCanopy(
+  lobes: LobeSpec[],
+  options: {
+    centerY: number;
+    halfHeight: number;
+    maxRadius: number;
+    bottomHex: number;
+    midHex: number;
+    topHex: number;
+    crownBlend?: number;
+    innerAo?: number;
+    flattenBottom?: number;
+  }
+): THREE.BufferGeometry {
+  const {
+    centerY,
+    halfHeight,
+    maxRadius,
+    bottomHex,
+    midHex,
+    topHex,
+    crownBlend = 0.56,
+    innerAo = 0.34,
+    flattenBottom = 0.72,
+  } = options;
+
+  _cBottom.setHex(bottomHex);
+  _cMid.setHex(midHex);
+  _cTop.setHex(topHex);
+
+  const safeH = Math.max(0.001, halfHeight * 2);
+  const safeR = Math.max(0.001, maxRadius);
+  const parts: THREE.BufferGeometry[] = [];
+
+  for (let li = 0; li < lobes.length; li++) {
+    const l = lobes[li];
+    const detail = l.detail ?? 2;
+    const bumpAmp = l.bumpAmp ?? 0.14;
+    const phase = l.phase ?? li * 1.73;
+    const rawGeo = new THREE.IcosahedronGeometry(1.0, detail);
+    // Weld shared vertices before displacement so computeVertexNormals produces silky-smooth normals (no flat triangle facets!)
+    rawGeo.deleteAttribute('normal');
+    rawGeo.deleteAttribute('uv');
+    const geo = mergeVertices(rawGeo, 1e-4);
+    rawGeo.dispose();
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+
+    for (let i = 0; i < pos.count; i++) {
+      const ux = pos.getX(i);
+      const uy = pos.getY(i);
+      const uz = pos.getZ(i);
+
+      // Multi-frequency scalloped cushion displacement so silhouettes read fluffy and organic
+      const lump1 = Math.sin(ux * 3.1 + phase) * Math.cos(uz * 2.9 - phase * 0.7) * Math.cos(uy * 2.5 + phase * 0.4);
+      const lump2 = Math.sin(ux * 5.9 - uy * 4.7 + phase * 1.4) * Math.sin(uz * 5.3 + ux * 3.9);
+      const disp = 1.0 + bumpAmp * (lump1 * 0.68 + lump2 * 0.32);
+
+      // Gently cushion the bottom of each puff like dense foliage settling under gravity
+      const yShape = uy < 0 ? uy * flattenBottom : uy * 1.04;
+
+      pos.setXYZ(
+        i,
+        l.x + ux * l.rx * disp,
+        l.y + yShape * l.ry * disp,
+        l.z + uz * l.rz * disp
+      );
+    }
+
+    // Compute smooth per-lobe normals across welded vertices before converting for merge
+    geo.computeVertexNormals();
+    const g = normalizeForMergeWithColor(geo);
+    const gPos = g.attributes.position as THREE.BufferAttribute;
+    const gNrm = g.attributes.normal as THREE.BufferAttribute;
+    const gCol = g.attributes.color as THREE.BufferAttribute;
+
+    for (let i = 0; i < gPos.count; i++) {
+      const vx = gPos.getX(i);
+      const vy = gPos.getY(i);
+      const vz = gPos.getZ(i);
+
+      // Blend local puff normal with unified upward-biased crown dome normal
+      _lobeNrm.set(gNrm.getX(i), gNrm.getY(i), gNrm.getZ(i));
+      _crownNrm.set(vx * 0.85, (vy - centerY) * 0.72 + safeR * 0.58, vz * 0.85);
+      if (_crownNrm.lengthSq() < 1e-6) {
+        _crownNrm.set(0, 1, 0);
+      } else {
+        _crownNrm.normalize();
+      }
+      _nrm.copy(_lobeNrm).lerp(_crownNrm, crownBlend).normalize();
+      gNrm.setXYZ(i, _nrm.x, _nrm.y, _nrm.z);
+
+      // Height gradient: warm moss/russet shadow base -> vibrant mid -> sunlit bright crown cap
+      const h = Math.max(0, Math.min(1, (vy - (centerY - halfHeight)) / safeH));
+      const hSmooth = h * h * (3 - 2 * h);
+      if (hSmooth < 0.48) {
+        _cMix.copy(_cBottom).lerp(_cMid, hSmooth / 0.48);
+      } else {
+        _cMix.copy(_cMid).lerp(_cTop, (hSmooth - 0.48) / 0.52);
+      }
+
+      // Soft inner-cavity AO so crevices between overlapping puffs feel plush and deep
+      const shell = Math.min(
+        1,
+        Math.hypot(vx / safeR, (vy - centerY) / (halfHeight * 1.15), vz / safeR)
+      );
+      const localUp = Math.max(0, Math.min(1, (vy - l.y) / Math.max(0.01, l.ry) * 0.5 + 0.5));
+      const ao =
+        1.0 -
+        innerAo * (1.0 - shell) * (1.0 - h * 0.62) -
+        0.14 * (1.0 - localUp);
+      const sunTipLift = 1.0 + 0.14 * Math.pow(h, 1.4) * (0.4 + 0.6 * shell);
+
+      _cMix.multiplyScalar(Math.max(0.45, ao * sunTipLift));
+      gCol.setXYZ(i, _cMix.r, _cMix.g, _cMix.b);
+    }
+
+    parts.push(g);
+  }
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  if (!merged) throw new Error('Failed to merge Witness volumetric canopy');
+  return merged;
+}
+
+function createTaperedBranchTube(
+  points: THREE.Vector3[],
+  radiusStart: number,
+  radiusEnd: number,
+  tubularSegments = 6,
+  radialSegments = 7,
+  rootFlare = 1.0,
+  uvTileY = 2.0
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, tubularSegments, 1.0, radialSegments, false);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const ringStride = radialSegments + 1;
+
+  for (let s = 0; s <= tubularSegments; s++) {
+    const t = s / tubularSegments;
+    const center = curve.getPointAt(t);
+    const flare = rootFlare > 1.0 ? 1 + (rootFlare - 1) * Math.pow(1 - t, 3.6) : 1.0;
+    const r = (radiusStart + (radiusEnd - radiusStart) * Math.pow(t, 0.85)) * flare;
+    for (let j = 0; j < ringStride; j++) {
+      const idx = s * ringStride + j;
+      const vx = pos.getX(idx) - center.x;
+      const vy = pos.getY(idx) - center.y;
+      const vz = pos.getZ(idx) - center.z;
+      pos.setXYZ(idx, center.x + vx * r, center.y + vy * r, center.z + vz * r);
+      uv.setXY(idx, (j / radialSegments) * 1.5, t * uvTileY);
+    }
+  }
+
+  geo.computeVertexNormals();
+  return normalizeForMergeWithColor(geo);
+}
+
+/**
+ * Adds 3–4 short sculpted surface root buttresses plunging into the soil slope so
+ * trunks physically anchor into grassy hillsides instead of looking pasted on.
+ */
+function addRootButtresses(
+  parts: THREE.BufferGeometry[],
+  count: number,
+  baseRadius: number,
+  seed: number
+): void {
+  const rng = mulberry32(seed);
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.48;
+    const reach = baseRadius * (2.25 + rng() * 0.95);
+    const topY = 0.08 + rng() * 0.06;
+    parts.push(
+      createTaperedBranchTube(
+        [
+          new THREE.Vector3(Math.cos(a) * baseRadius * 0.42, topY, Math.sin(a) * baseRadius * 0.42),
+          new THREE.Vector3(Math.cos(a) * reach * 0.58, 0.005, Math.sin(a) * reach * 0.58),
+          new THREE.Vector3(Math.cos(a) * reach, -0.10, Math.sin(a) * reach),
+        ],
+        baseRadius * 0.54,
+        baseRadius * 0.16,
+        3,
+        5,
+        1.0,
+        0.7
+      )
+    );
+  }
+}
+
+function applyTrunkGradient(
+  geo: THREE.BufferGeometry,
+  minY: number,
+  maxY: number,
+  bottomHex: number,
+  topHex: number
+): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  _cBottom.setHex(bottomHex);
+  _cTop.setHex(topHex);
+  const span = Math.max(0.001, maxY - minY);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const t = Math.max(0, Math.min(1, (y - minY) / span));
+    // Subtle contact AO dip near ground line without turning the whole trunk charcoal-black
+    const contactAo = 0.80 + 0.20 * Math.min(1, Math.max(0, (y + 0.04) / 0.22));
+    _cMix.copy(_cBottom).lerp(_cTop, t).multiplyScalar(contactAo);
+    colors[i * 3] = _cMix.r;
+    colors[i * 3 + 1] = _cMix.g;
+    colors[i * 3 + 2] = _cMix.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+function makeFarLobes(nearLobes: LobeSpec[]): LobeSpec[] {
+  return nearLobes.slice(0, Math.min(6, nearLobes.length)).map((l) => ({
+    ...l,
+    rx: l.rx * 1.12,
+    ry: l.ry * 1.1,
+    rz: l.rz * 1.12,
+    detail: 1,
+  }));
+}
+
+/**
+ * Tall billowing oval/cypress plume tree with layered cushion tiers & grounded splayed roots.
+ */
+function createWitnessPlumeTree(): {
+  trunk: THREE.BufferGeometry;
+  canopyNear: THREE.BufferGeometry;
+  canopyFar: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [
+    createTaperedBranchTube(
+      [
+        new THREE.Vector3(0, -0.06, 0),
+        new THREE.Vector3(0.009, 0.22, -0.006),
+        new THREE.Vector3(-0.007, 0.46, 0.007),
+        new THREE.Vector3(0, 0.68, 0),
+      ],
+      0.036,
+      0.012,
+      5,
+      6,
+      1.65,
+      2.6
+    ),
+  ];
+  addRootButtresses(trunkParts, 3, 0.036, 701);
+  const trunk = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((p) => p.dispose());
+  if (!trunk) throw new Error('Failed to merge Witness plume trunk');
+  applyTrunkGradient(trunk, -0.08, 0.68, 0xcab69f, 0xffffff);
+
+  const nearLobes: LobeSpec[] = [
+    { x: 0.02, y: 0.56, z: -0.01, rx: 0.21, ry: 0.21, rz: 0.21, detail: 2, bumpAmp: 0.18, phase: 0.4 },
+    { x: -0.03, y: 0.78, z: 0.03, rx: 0.16, ry: 0.19, rz: 0.16, detail: 2, bumpAmp: 0.19, phase: 1.8 },
+    { x: 0.02, y: 0.96, z: -0.02, rx: 0.10, ry: 0.12, rz: 0.10, detail: 1, bumpAmp: 0.17, phase: 2.9 },
+    { x: 0.16, y: 0.45, z: 0.08, rx: 0.14, ry: 0.13, rz: 0.13, detail: 1, bumpAmp: 0.20, phase: 3.4 },
+    { x: -0.15, y: 0.50, z: -0.08, rx: 0.14, ry: 0.14, rz: 0.14, detail: 1, bumpAmp: 0.20, phase: 4.1 },
+    { x: -0.06, y: 0.43, z: 0.15, rx: 0.13, ry: 0.12, rz: 0.13, detail: 1, bumpAmp: 0.20, phase: 5.2 },
+    { x: 0.09, y: 0.68, z: -0.13, rx: 0.14, ry: 0.13, rz: 0.13, detail: 1, bumpAmp: 0.20, phase: 6.1 },
+    { x: -0.12, y: 0.71, z: 0.11, rx: 0.12, ry: 0.12, rz: 0.12, detail: 1, bumpAmp: 0.19, phase: 7.3 },
+    { x: 0.10, y: 0.85, z: 0.06, rx: 0.10, ry: 0.10, rz: 0.10, detail: 1, bumpAmp: 0.18, phase: 8.2 },
+  ];
+
+  const opts = {
+    centerY: 0.64,
+    halfHeight: 0.42,
+    maxRadius: 0.30,
+    bottomHex: 0x678062,
+    midHex: 0xd0dbc6,
+    topHex: 0xfffce4,
+    crownBlend: 0.42,
+    innerAo: 0.34,
+    flattenBottom: 0.78,
+  };
+
+  return {
+    trunk,
+    canopyNear: buildWitnessVolumetricCanopy(nearLobes, opts),
+    canopyFar: buildWitnessVolumetricCanopy(makeFarLobes(nearLobes), opts),
+  };
+}
+
+/**
+ * Full billowing grove/oak tree with expressive curved limbs, splayed roots,
+ * and rich interlocking volumetric pillow clusters.
+ */
+function createWitnessGroveTree(seed: number, wider: boolean): {
+  trunk: THREE.BufferGeometry;
+  canopyNear: THREE.BufferGeometry;
+  canopyFar: THREE.BufferGeometry;
+} {
+  const rng = mulberry32(seed);
+  const spread = wider ? 1.16 : 1.00;
+  const mainH = wider ? 0.42 : 0.46;
+  const leanX = (rng() - 0.5) * 0.05;
+  const leanZ = (rng() - 0.5) * 0.05;
+
+  const trunkParts: THREE.BufferGeometry[] = [
+    createTaperedBranchTube(
+      [
+        new THREE.Vector3(0, -0.06, 0),
+        new THREE.Vector3(leanX * 0.4, mainH * 0.36, leanZ * 0.4),
+        new THREE.Vector3(leanX, mainH * 0.72, leanZ),
+        new THREE.Vector3(leanX * 0.65, mainH + 0.04, leanZ * 0.55),
+      ],
+      0.044,
+      0.022,
+      5,
+      7,
+      1.72,
+      2.4
+    ),
+  ];
+  addRootButtresses(trunkParts, 4, 0.044, seed + 19);
+
+  const limbAngles = wider ? [0.2, 1.75, 3.35, 4.95] : [0.35, 2.4, 4.45];
+  const limbTips: THREE.Vector3[] = [];
+  limbAngles.forEach((ba, idx) => {
+    const a = ba + (rng() - 0.5) * 0.28;
+    const reach = (wider ? 0.23 : 0.19) * (0.9 + rng() * 0.2);
+    const y0 = mainH * (0.56 + (idx % 2) * 0.14);
+    const y1 = mainH + (wider ? 0.13 : 0.18) + rng() * 0.05;
+    const tx = leanX * 0.65 + Math.cos(a) * reach;
+    const tz = leanZ * 0.65 + Math.sin(a) * reach;
+    limbTips.push(new THREE.Vector3(tx, y1 + 0.06, tz));
+    trunkParts.push(
+      createTaperedBranchTube(
+        [
+          new THREE.Vector3(leanX * 0.68, y0, leanZ * 0.68),
+          new THREE.Vector3(
+            leanX * 0.68 + Math.cos(a) * reach * 0.52,
+            (y0 + y1) * 0.54,
+            leanZ * 0.68 + Math.sin(a) * reach * 0.52
+          ),
+          new THREE.Vector3(tx, y1, tz),
+        ],
+        0.022,
+        0.011,
+        4,
+        5,
+        1.0,
+        1.2
+      )
+    );
+  });
+
+  const trunk = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((p) => p.dispose());
+  if (!trunk) throw new Error('Failed to merge Witness grove trunk');
+  applyTrunkGradient(trunk, -0.08, mainH + 0.18, 0xcab69f, 0xffffff);
+
+  const centerY = mainH + (wider ? 0.24 : 0.28);
+  const nearLobes: LobeSpec[] = [
+    // Slightly asymmetric tall crown core so trees never look like flat pancakes or mushrooms
+    { x: leanX * 0.5 - 0.03, y: centerY + 0.05, z: leanZ * 0.5 + 0.02, rx: 0.24 * spread, ry: 0.23, rz: 0.23 * spread, detail: 2, bumpAmp: 0.18, phase: seed * 0.01 },
+    // Tall offset summit puff cluster
+    { x: leanX * 0.4 + 0.07, y: centerY + 0.23, z: leanZ * 0.4 - 0.04, rx: 0.17 * spread, ry: 0.17, rz: 0.16 * spread, detail: 2, bumpAmp: 0.18, phase: seed * 0.01 + 2.4 },
+    { x: leanX * 0.4 - 0.11, y: centerY + 0.19, z: leanZ * 0.4 + 0.08, rx: 0.14 * spread, ry: 0.15, rz: 0.14 * spread, detail: 1, bumpAmp: 0.19, phase: seed * 0.01 + 4.9 },
+  ];
+
+  // Rich organic cluster lobe seated over each branch tip
+  limbTips.forEach((tip, idx) => {
+    nearLobes.push({
+      x: tip.x,
+      y: tip.y + 0.03 + (idx % 2) * 0.04,
+      z: tip.z,
+      rx: (0.17 + (idx % 2) * 0.035) * spread,
+      ry: 0.16 + (idx % 2) * 0.03,
+      rz: (0.17 + ((idx + 1) % 2) * 0.03) * spread,
+      detail: 2,
+      bumpAmp: 0.19,
+      phase: seed * 0.01 + idx * 2.1,
+    });
+  });
+
+  // Extra asymmetric outer leaf-cluster puffs break up rounded edges
+  const outerCount = wider ? 6 : 5;
+  for (let i = 0; i < outerCount; i++) {
+    const a = (i / outerCount) * Math.PI * 2 + 0.65 + (rng() - 0.5) * 0.4;
+    const d = (0.20 + rng() * 0.09) * spread;
+    nearLobes.push({
+      x: leanX * 0.5 + Math.cos(a) * d,
+      y: centerY - 0.03 + (rng() - 0.35) * 0.22,
+      z: leanZ * 0.5 + Math.sin(a) * d,
+      rx: (0.11 + rng() * 0.045) * spread,
+      ry: 0.11 + rng() * 0.04,
+      rz: (0.11 + rng() * 0.045) * spread,
+      detail: 1,
+      bumpAmp: 0.20,
+      phase: seed * 0.02 + i * 3.0,
+    });
+  }
+
+  const opts = {
+    centerY,
+    halfHeight: wider ? 0.32 : 0.35,
+    maxRadius: 0.43 * spread,
+    bottomHex: 0x617c5d,
+    midHex: 0xd0dbc6,
+    topHex: 0xfffce4,
+    crownBlend: 0.42,
+    innerAo: 0.36,
+    flattenBottom: 0.74,
+  };
+
+  return {
+    trunk,
+    canopyNear: buildWitnessVolumetricCanopy(nearLobes, opts),
+    canopyFar: buildWitnessVolumetricCanopy(makeFarLobes(nearLobes), opts),
+  };
+}
+
+/**
+ * Slender pale silver-bark autumn birch / glowing blossom tree with delicate forked limbs
+ * and airy stacked golden-cream volumetric puffs.
+ */
+function createWitnessLightTrunkTree(): {
+  trunk: THREE.BufferGeometry;
+  canopyNear: THREE.BufferGeometry;
+  canopyFar: THREE.BufferGeometry;
+} {
+  const trunkParts: THREE.BufferGeometry[] = [
+    createTaperedBranchTube(
+      [
+        new THREE.Vector3(0, -0.06, 0),
+        new THREE.Vector3(0.016, 0.24, -0.01),
+        new THREE.Vector3(-0.012, 0.48, 0.012),
+        new THREE.Vector3(0, 0.70, 0),
+      ],
+      0.032,
+      0.013,
+      5,
+      6,
+      1.55,
+      2.8
+    ),
+    createTaperedBranchTube(
+      [new THREE.Vector3(0, 0.42, 0), new THREE.Vector3(0.095, 0.55, 0.055), new THREE.Vector3(0.16, 0.65, 0.085)],
+      0.014,
+      0.008,
+      4,
+      5,
+      1.0,
+      1.2
+    ),
+    createTaperedBranchTube(
+      [new THREE.Vector3(0, 0.47, 0), new THREE.Vector3(-0.095, 0.60, -0.05), new THREE.Vector3(-0.145, 0.69, -0.08)],
+      0.014,
+      0.008,
+      4,
+      5,
+      1.0,
+      1.2
+    ),
+  ];
+  addRootButtresses(trunkParts, 3, 0.032, 911);
+  const trunk = mergeGeometries(trunkParts, false);
+  trunkParts.forEach((p) => p.dispose());
+  if (!trunk) throw new Error('Failed to merge Witness birch trunk');
+  applyTrunkGradient(trunk, -0.08, 0.70, 0xded8cd, 0xffffff);
+
+  const nearLobes: LobeSpec[] = [
+    { x: 0.0, y: 0.67, z: 0.0, rx: 0.20, ry: 0.21, rz: 0.20, detail: 2, bumpAmp: 0.18, phase: 0.9 },
+    { x: -0.02, y: 0.87, z: 0.02, rx: 0.15, ry: 0.17, rz: 0.15, detail: 2, bumpAmp: 0.19, phase: 2.3 },
+    { x: 0.17, y: 0.65, z: 0.10, rx: 0.14, ry: 0.13, rz: 0.13, detail: 2, bumpAmp: 0.19, phase: 3.1 },
+    { x: -0.15, y: 0.71, z: -0.09, rx: 0.14, ry: 0.14, rz: 0.13, detail: 2, bumpAmp: 0.19, phase: 4.5 },
+    { x: -0.07, y: 0.56, z: 0.14, rx: 0.12, ry: 0.11, rz: 0.12, detail: 1, bumpAmp: 0.20, phase: 5.4 },
+    { x: 0.09, y: 0.78, z: -0.12, rx: 0.12, ry: 0.12, rz: 0.12, detail: 1, bumpAmp: 0.20, phase: 6.7 },
+    { x: 0.03, y: 0.99, z: 0.02, rx: 0.09, ry: 0.10, rz: 0.09, detail: 1, bumpAmp: 0.18, phase: 7.9 },
+  ];
+
+  const opts = {
+    centerY: 0.72,
+    halfHeight: 0.36,
+    maxRadius: 0.31,
+    bottomHex: 0x8f664a,
+    midHex: 0xe7dbc9,
+    topHex: 0xfffce6,
+    crownBlend: 0.44,
+    innerAo: 0.30,
+    flattenBottom: 0.74,
+  };
+
+  return {
+    trunk,
+    canopyNear: buildWitnessVolumetricCanopy(nearLobes, opts),
+    canopyFar: buildWitnessVolumetricCanopy(makeFarLobes(nearLobes), opts),
+  };
+}
+
+/**
+ * Builds a plush low dome shrub from 5 overlapping organic 3D puffs (zero flat cutout
+ * sheets poking sideways out of the meadow grass!).
+ */
+function createWitnessBushGeometry(): THREE.BufferGeometry {
+  const lobes: LobeSpec[] = [
+    { x: 0.0, y: 0.36, z: 0.0, rx: 0.56, ry: 0.42, rz: 0.52, detail: 2, bumpAmp: 0.16 },
+    { x: 0.38, y: 0.25, z: 0.18, rx: 0.38, ry: 0.30, rz: 0.36, detail: 1, bumpAmp: 0.16 },
+    { x: -0.36, y: 0.24, z: 0.22, rx: 0.36, ry: 0.28, rz: 0.36, detail: 1, bumpAmp: 0.16 },
+    { x: 0.14, y: 0.24, z: -0.38, rx: 0.36, ry: 0.28, rz: 0.34, detail: 1, bumpAmp: 0.16 },
+    { x: -0.26, y: 0.28, z: -0.28, rx: 0.34, ry: 0.30, rz: 0.34, detail: 1, bumpAmp: 0.16 },
+  ];
+  return buildWitnessVolumetricCanopy(lobes, {
+    centerY: 0.32,
+    halfHeight: 0.48,
+    maxRadius: 0.82,
+    bottomHex: 0x5c7554,
+    midHex: 0xc8d4bd,
+    topHex: 0xfffce4,
+    crownBlend: 0.65,
+    innerAo: 0.32,
+    flattenBottom: 0.62,
+  });
+}
+
 function makeDoubleSidedSameNormalWithColor(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const front = geo.clone();
   const back = geo.clone();
@@ -264,444 +836,12 @@ function makeDoubleSidedSameNormalWithColor(geo: THREE.BufferGeometry): THREE.Bu
   front.dispose();
   back.dispose();
   geo.dispose();
-  if (!merged) throw new Error('Failed to build same-normal double-sided Witness cloud card geometry');
+  if (!merged) throw new Error('Failed to build double-sided tuft geometry');
   return merged;
 }
 
-interface PuffPlacement {
-  x: number;
-  y: number;
-  z: number;
-  size: number;
-  yaw: number;
-  pitch: number;
-  roll: number;
-  flipX?: boolean;
-}
-
 /**
- * Builds a cohesive *The Witness* feathery leaf-cloud canopy from angled alpha-cutout
- * leaf-puff cards with spherical outward-and-upward bent normals + baked inner-core AO
- * and warm-top luminous shading so the cards shade like one plush sunlit pillow.
- */
-function buildWitnessCloudCanopy(
-  puffs: PuffPlacement[],
-  options: {
-    centerY: number;
-    halfHeight: number;
-    maxRadius: number;
-    bottomHex: number;
-    topHex: number;
-    upBias?: number;
-    innerAo?: number;
-  }
-): THREE.BufferGeometry {
-  const { centerY, halfHeight, maxRadius, bottomHex, topHex, upBias = 0.72, innerAo = 0.34 } = options;
-  const cards: THREE.BufferGeometry[] = [];
-  const safeH = Math.max(0.001, halfHeight * 2);
-  const safeR = Math.max(0.001, maxRadius);
-  _cBottom.setHex(bottomHex);
-  _cTop.setHex(topHex);
-
-  for (const p of puffs) {
-    const plane = new THREE.PlaneGeometry(p.size, p.size, 1, 1);
-    if (p.flipX) {
-      const uv = plane.attributes.uv as THREE.BufferAttribute;
-      for (let i = 0; i < uv.count; i++) {
-        uv.setX(i, 1 - uv.getX(i));
-      }
-    }
-    plane.rotateZ(p.roll);
-    plane.rotateX(p.pitch);
-    plane.rotateY(p.yaw);
-    plane.translate(p.x, p.y, p.z);
-
-    const g = normalizeForMergeWithColor(plane);
-    const pos = g.attributes.position as THREE.BufferAttribute;
-    const nrm = g.attributes.normal as THREE.BufferAttribute;
-    const col = g.attributes.color as THREE.BufferAttribute;
-
-    // Distance of this card's center from crown center drives plush deep interior shadow vs bright rim
-    const cardDx = p.x;
-    const cardDy = p.y - centerY;
-    const cardDz = p.z;
-    const cardNormDist = Math.min(
-      1,
-      Math.hypot(cardDx / safeR, cardDy / (halfHeight * 1.15), cardDz / safeR)
-    );
-
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-
-      _pos.set(vx, vy - centerY, vz);
-      // Spherical outward + upward pillow normal so flat cards merge into one plush cloud volume
-      _nrm.set(vx * 0.88, (vy - centerY) * 0.72 + upBias * safeR, vz * 0.88);
-      if (_nrm.lengthSq() < 1e-6) {
-        _nrm.set(0, 1, 0);
-      } else {
-        _nrm.normalize();
-      }
-      nrm.setXYZ(i, _nrm.x, _nrm.y, _nrm.z);
-
-      const h = Math.max(0, Math.min(1, (vy - (centerY - halfHeight)) / safeH));
-      const hSmooth = h * h * (3 - 2 * h);
-      const vDist = Math.min(1, Math.hypot(vx / safeR, (vy - centerY) / (halfHeight * 1.15), vz / safeR));
-      const shell = cardNormDist * 0.55 + vDist * 0.45;
-      const ao = 1 - innerAo * Math.max(0, 1 - shell) * (1 - h * 0.65);
-
-      // Luminous top/outer rim lift mimics subtle Witness leaf translucency
-      const rimGlow = 1 + 0.16 * Math.pow(h, 1.35) * (0.45 + 0.55 * shell);
-      _cMix.copy(_cBottom).lerp(_cTop, hSmooth).multiplyScalar(ao * rimGlow);
-      col.setXYZ(i, _cMix.r, _cMix.g, _cMix.b);
-    }
-
-    cards.push(g);
-  }
-
-  const merged = mergeGeometries(cards, false);
-  cards.forEach((c) => c.dispose());
-  if (!merged) throw new Error('Failed to merge Witness cloud canopy');
-  return makeDoubleSidedSameNormalWithColor(merged);
-}
-
-function createTaperedBranchTube(
-  points: THREE.Vector3[],
-  radiusStart: number,
-  radiusEnd: number,
-  tubularSegments = 5,
-  radialSegments = 6,
-  rootFlare = 1.0
-): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(points);
-  const geo = new THREE.TubeGeometry(curve, tubularSegments, 1.0, radialSegments, false);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const ringStride = radialSegments + 1;
-
-  for (let s = 0; s <= tubularSegments; s++) {
-    const t = s / tubularSegments;
-    const center = curve.getPointAt(t);
-    const flare = rootFlare > 1.0 ? 1 + (rootFlare - 1) * Math.pow(1 - t, 4.0) : 1.0;
-    const r = (radiusStart + (radiusEnd - radiusStart) * Math.pow(t, 0.85)) * flare;
-    for (let j = 0; j < ringStride; j++) {
-      const idx = s * ringStride + j;
-      const vx = pos.getX(idx) - center.x;
-      const vy = pos.getY(idx) - center.y;
-      const vz = pos.getZ(idx) - center.z;
-      pos.setXYZ(idx, center.x + vx * r, center.y + vy * r, center.z + vz * r);
-    }
-  }
-
-  geo.computeVertexNormals();
-  return normalizeForMergeWithColor(geo);
-}
-
-function applyTrunkGradient(
-  geo: THREE.BufferGeometry,
-  minY: number,
-  maxY: number,
-  bottomHex: number,
-  topHex: number
-): void {
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(pos.count * 3);
-  _cBottom.setHex(bottomHex);
-  _cTop.setHex(topHex);
-  const span = Math.max(0.001, maxY - minY);
-  for (let i = 0; i < pos.count; i++) {
-    const t = Math.max(0, Math.min(1, (pos.getY(i) - minY) / span));
-    _cMix.copy(_cBottom).lerp(_cTop, t);
-    colors[i * 3] = _cMix.r;
-    colors[i * 3 + 1] = _cMix.g;
-    colors[i * 3 + 2] = _cMix.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-}
-
-/**
- * Generates an organic multi-angle ring of puff cards covering both side & overhead views.
- */
-function generateShellPuffs(
-  count: number,
-  seed: number,
-  centerY: number,
-  radii: { x: number; y: number; z: number },
-  sizeRange: [number, number],
-  taperTop = 0.0
-): PuffPlacement[] {
-  const rng = mulberry32(seed);
-  const puffs: PuffPlacement[] = [];
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-
-  for (let i = 0; i < count; i++) {
-    const frac = (i + 0.5) / count;
-    const ny = -0.82 + frac * 1.72; // -0.82 (bottom) to +0.90 (top)
-    const rFactor = Math.sqrt(Math.max(0.06, 1 - ny * ny * 0.88));
-    const taper = taperTop > 0 ? Math.max(0.32, 1 - Math.max(0, ny) * taperTop) : 1.0;
-    const theta = i * goldenAngle + (rng() - 0.5) * 0.35;
-    const distJitter = 0.72 + rng() * 0.34;
-
-    const px = Math.cos(theta) * radii.x * rFactor * taper * distJitter;
-    const py = centerY + ny * radii.y;
-    const pz = Math.sin(theta) * radii.z * rFactor * taper * distJitter;
-
-    const size = sizeRange[0] + rng() * (sizeRange[1] - sizeRange[0]);
-    // Tilt cards softly around tangent + slight upward cant so both ground & aerial overview stay fluffy
-    puffs.push({
-      x: px,
-      y: py,
-      z: pz,
-      size: size * (1 - 0.16 * Math.max(0, ny) * taperTop),
-      yaw: theta + Math.PI * 0.5 + (rng() - 0.5) * 1.15,
-      pitch: (rng() - 0.5) * 0.75 + (ny > 0.35 ? -0.45 : ny < -0.35 ? 0.35 : 0),
-      roll: rng() * Math.PI * 2,
-      flipX: rng() > 0.5,
-    });
-  }
-  return puffs;
-}
-
-/**
- * Tall billowing oval/flame plume tree (replaces sharp stacked cones — matches the left
- * saffron-gold grove & tall valley trees in *The Witness* screenshot!).
- */
-function createWitnessPlumeTree(): {
-  trunk: THREE.BufferGeometry;
-  canopyNear: THREE.BufferGeometry;
-  canopyFar: THREE.BufferGeometry;
-} {
-  const trunk = createTaperedBranchTube(
-    [
-      new THREE.Vector3(0, -0.05, 0),
-      new THREE.Vector3(0.008, 0.24, -0.006),
-      new THREE.Vector3(-0.006, 0.48, 0.006),
-      new THREE.Vector3(0, 0.66, 0),
-    ],
-    0.036,
-    0.012,
-    5,
-    6,
-    1.55
-  );
-  applyTrunkGradient(trunk, -0.05, 0.66, 0x5c534a, 0xcac0ae);
-
-  const nearPuffs = generateShellPuffs(14, 701, 0.60, { x: 0.24, y: 0.36, z: 0.24 }, [0.41, 0.54], 0.50);
-  const farPuffs = generateShellPuffs(7, 709, 0.60, { x: 0.20, y: 0.32, z: 0.20 }, [0.53, 0.65], 0.44);
-
-  const opts = {
-    centerY: 0.60,
-    halfHeight: 0.44,
-    maxRadius: 0.34,
-    bottomHex: 0x4f6d6a,
-    topHex: 0xfffce4,
-    upBias: 0.66,
-    innerAo: 0.38,
-  };
-
-  return {
-    trunk,
-    canopyNear: buildWitnessCloudCanopy(nearPuffs, opts),
-    canopyFar: buildWitnessCloudCanopy(farPuffs, opts),
-  };
-}
-
-/**
- * Full billowing grove/oak tree with expressive curved limbs & soft cotton-cloud canopy
- * (matches the lush layered foreground trees in *The Witness* screenshot!).
- */
-function createWitnessGroveTree(seed: number, wider: boolean): {
-  trunk: THREE.BufferGeometry;
-  canopyNear: THREE.BufferGeometry;
-  canopyFar: THREE.BufferGeometry;
-} {
-  const rng = mulberry32(seed);
-  const spread = wider ? 1.2 : 1.0;
-  const mainH = wider ? 0.46 : 0.50;
-  const leanX = (rng() - 0.5) * 0.05;
-  const leanZ = (rng() - 0.5) * 0.05;
-
-  const trunkParts: THREE.BufferGeometry[] = [
-    createTaperedBranchTube(
-      [
-        new THREE.Vector3(0, -0.05, 0),
-        new THREE.Vector3(leanX * 0.4, mainH * 0.36, leanZ * 0.4),
-        new THREE.Vector3(leanX, mainH * 0.72, leanZ),
-        new THREE.Vector3(leanX * 0.6, mainH, leanZ * 0.5),
-      ],
-      0.044,
-      0.022,
-      5,
-      6,
-      1.6
-    ),
-  ];
-
-  const limbAngles = wider ? [0.25, 1.9, 3.4, 5.0] : [0.4, 2.5, 4.6];
-  limbAngles.forEach((ba, idx) => {
-    const a = ba + (rng() - 0.5) * 0.32;
-    const reach = (wider ? 0.24 : 0.19) * (0.9 + rng() * 0.22);
-    const y0 = mainH * (0.58 + (idx % 2) * 0.14);
-    const y1 = mainH + (wider ? 0.10 : 0.16) + rng() * 0.05;
-    const tx = leanX * 0.7 + Math.cos(a) * reach;
-    const tz = leanZ * 0.7 + Math.sin(a) * reach;
-    trunkParts.push(
-      createTaperedBranchTube(
-        [
-          new THREE.Vector3(leanX * 0.7, y0, leanZ * 0.7),
-          new THREE.Vector3(leanX * 0.7 + Math.cos(a) * reach * 0.55, (y0 + y1) * 0.54, leanZ * 0.7 + Math.sin(a) * reach * 0.55),
-          new THREE.Vector3(tx, y1, tz),
-        ],
-        0.022,
-        0.01,
-        4,
-        5,
-        1.0
-      )
-    );
-  });
-
-  const trunk = mergeGeometries(trunkParts, false);
-  trunkParts.forEach((p) => p.dispose());
-  if (!trunk) throw new Error('Failed to merge Witness grove trunk');
-  applyTrunkGradient(trunk, -0.05, mainH + 0.16, 0x453a31, 0x867464);
-
-  const centerY = mainH + (wider ? 0.21 : 0.25);
-  const nearPuffs = generateShellPuffs(
-    14,
-    seed + 31,
-    centerY,
-    { x: 0.34 * spread, y: wider ? 0.22 : 0.26, z: 0.34 * spread },
-    [0.42 * spread, 0.55 * spread],
-    0.16
-  );
-  // Add a cross-angled top cap puff so aerial overview reads lush and continuous
-  nearPuffs.push(
-    { x: 0, y: centerY + (wider ? 0.17 : 0.21), z: 0, size: 0.48 * spread, yaw: 0.3, pitch: -1.25, roll: 0.9 }
-  );
-  const farPuffs = generateShellPuffs(
-    7,
-    seed + 97,
-    centerY,
-    { x: 0.28 * spread, y: wider ? 0.20 : 0.23, z: 0.28 * spread },
-    [0.58 * spread, 0.72 * spread],
-    0.14
-  );
-
-  const opts = {
-    centerY,
-    halfHeight: wider ? 0.30 : 0.35,
-    maxRadius: 0.46 * spread,
-    bottomHex: 0x52726f,
-    topHex: 0xfffce4,
-    upBias: 0.78,
-    innerAo: 0.40,
-  };
-
-  return {
-    trunk,
-    canopyNear: buildWitnessCloudCanopy(nearPuffs, opts),
-    canopyFar: buildWitnessCloudCanopy(farPuffs, opts),
-  };
-}
-
-/**
- * Slender pale-bark autumn birch / glowing blossom tree (matches the striking light trunks
- * in the saffron-orange grove & pale center-back blossoms in *The Witness* screenshot!).
- */
-function createWitnessLightTrunkTree(): {
-  trunk: THREE.BufferGeometry;
-  canopyNear: THREE.BufferGeometry;
-  canopyFar: THREE.BufferGeometry;
-} {
-  const trunkParts: THREE.BufferGeometry[] = [
-    createTaperedBranchTube(
-      [
-        new THREE.Vector3(0, -0.05, 0),
-        new THREE.Vector3(0.014, 0.24, -0.01),
-        new THREE.Vector3(-0.01, 0.48, 0.01),
-        new THREE.Vector3(0, 0.68, 0),
-      ],
-      0.030,
-      0.013,
-      5,
-      6,
-      1.45
-    ),
-    createTaperedBranchTube(
-      [new THREE.Vector3(0, 0.44, 0), new THREE.Vector3(0.09, 0.56, 0.05), new THREE.Vector3(0.15, 0.66, 0.08)],
-      0.014,
-      0.007,
-      4,
-      5,
-      1.0
-    ),
-    createTaperedBranchTube(
-      [new THREE.Vector3(0, 0.48, 0), new THREE.Vector3(-0.09, 0.60, -0.05), new THREE.Vector3(-0.14, 0.70, -0.08)],
-      0.014,
-      0.007,
-      4,
-      5,
-      1.0
-    ),
-  ];
-  const trunk = mergeGeometries(trunkParts, false);
-  trunkParts.forEach((p) => p.dispose());
-  if (!trunk) throw new Error('Failed to merge Witness birch trunk');
-  applyTrunkGradient(trunk, -0.05, 0.70, 0x8d8578, 0xe8e2d4); // luminous pale silver-ivory bark!
-
-  const nearPuffs = generateShellPuffs(14, 911, 0.66, { x: 0.25, y: 0.30, z: 0.25 }, [0.41, 0.53], 0.36);
-  nearPuffs.push({ x: 0, y: 0.88, z: 0, size: 0.44, yaw: 0.4, pitch: -1.15, roll: 1.4 });
-  const farPuffs = generateShellPuffs(7, 919, 0.66, { x: 0.21, y: 0.27, z: 0.21 }, [0.53, 0.65], 0.30);
-
-  const opts = {
-    centerY: 0.66,
-    halfHeight: 0.38,
-    maxRadius: 0.34,
-    bottomHex: 0x7c6056,
-    topHex: 0xfffce6,
-    upBias: 0.72,
-    innerAo: 0.34,
-  };
-
-  return {
-    trunk,
-    canopyNear: buildWitnessCloudCanopy(nearPuffs, opts),
-    canopyFar: buildWitnessCloudCanopy(farPuffs, opts),
-  };
-}
-
-/**
- * Builds a plush low dome shrub using *The Witness* feathery leaf-puff cards so bushes
- * harmonize seamlessly with the trees (zero extra texture memory, soft matte lighting).
- */
-function createWitnessBushGeometry(): THREE.BufferGeometry {
-  const puffs = generateShellPuffs(
-    8,
-    3307,
-    0.42,
-    { x: 0.72, y: 0.40, z: 0.72 },
-    [0.92, 1.15],
-    0.10
-  );
-  // Extra top cap cushion so shrubs read full & pillowy from both drive and overview cameras
-  puffs.push(
-    { x: 0, y: 0.68, z: 0, size: 1.04, yaw: 0.6, pitch: -1.25, roll: 1.1 }
-  );
-  return buildWitnessCloudCanopy(puffs, {
-    centerY: 0.40,
-    halfHeight: 0.56,
-    maxRadius: 0.96,
-    bottomHex: 0x5c7c66,
-    topHex: 0xfffce4,
-    upBias: 0.92,
-    innerAo: 0.30,
-  });
-}
-
-/**
- * Builds a clean sculpted meadow grass tuft from fanned curved tapered blades
- * with soft shadow-base to sunlit-tip vertex colors (replaces gritty dark cutout cards).
+ * Clean sculpted meadow grass tuft from fanned curved tapered blades.
  */
 function createWitnessGrassTuftGeometry(): THREE.BufferGeometry {
   const rng = mulberry32(8821);
@@ -723,7 +863,7 @@ function createWitnessGrassTuftGeometry(): THREE.BufferGeometry {
 
     for (let v = 0; v < pos.count; v++) {
       const lx = pos.getX(v);
-      const ly = pos.getY(v) + h * 0.5; // 0..h
+      const ly = pos.getY(v) + h * 0.5;
       const t = Math.max(0, Math.min(1, ly / h));
       const widthScale = t < 0.5 ? 1.0 - t * 0.22 : (1.0 - t) * 1.78;
       const archZ = t * t * lean;
@@ -741,7 +881,6 @@ function createWitnessGrassTuftGeometry(): THREE.BufferGeometry {
     geo.translate(Math.cos(angle) * r0, 0, Math.sin(angle) * r0);
     geo.computeVertexNormals();
 
-    // Soft upward-biased normals so blades blend smoothly with sunlit meadow grass
     const nrm = geo.attributes.normal as THREE.BufferAttribute;
     for (let v = 0; v < nrm.count; v++) {
       _nrm.set(nrm.getX(v) * 0.35, 0.92, nrm.getZ(v) * 0.35).normalize();
@@ -758,16 +897,16 @@ function createWitnessGrassTuftGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds smooth warm Mediterranean limestone/sandstone boulders with gently faceted
- * layered silhouettes and soft mossy-base to sunlit-cream vertex color shading.
+ * Smooth warm Mediterranean limestone/sandstone boulders with gently faceted layered
+ * silhouettes and mossy-base to sunlit-cream vertex color shading.
  */
 function createWitnessBoulderGeometry(variant: 'loaf' | 'slab'): THREE.BufferGeometry {
   const ico = new THREE.IcosahedronGeometry(1.0, 2);
   const pos = ico.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const seed = variant === 'loaf' ? 0.0 : 2.1;
-  _cBottom.setHex(0x888f75); // soft mossy ground-contact AO
-  _cTop.setHex(0xf7f2e4);    // bright sun-kissed limestone top
+  _cBottom.setHex(0x888f75);
+  _cTop.setHex(0xf7f2e4);
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -778,7 +917,6 @@ function createWitnessBoulderGeometry(variant: 'loaf' | 'slab'): THREE.BufferGeo
       1 +
       Math.sin(x * 1.9 + y * 1.4 + seed) * 0.13 +
       Math.cos(z * 2.1 - x * 1.2 + seed) * 0.11;
-    // Slight stepped shelf flattening reminiscent of *The Witness* limestone outcrops
     let yy = y;
     if (variant === 'slab') {
       yy = y > 0.36 ? 0.36 + (y - 0.36) * 0.38 : y * 0.85;
@@ -860,15 +998,14 @@ function addTreeInstances(
 
 /**
  * Picks a color-blocked *The Witness* biome color based on smooth spatial noise
- * so trees naturally group into dramatic waves of saffron-gold, lush emerald/lime,
- * deep ruby accents, and luminous pale blossom groves!
+ * so trees naturally group into rich waves of golden autumn, emerald/lime groves,
+ * deep ruby focal trees, and warm ivory-cream blossom accents.
  */
 function pickWitnessBiomeColor(
   x: number,
   z: number,
   idx: number
 ): { colorHex: number; biome: 'green' | 'autumn' | 'ruby' | 'blossom' } {
-  // Iconic golden-autumn grove sweeping along the west/northwest ridge (like the left side of screenshot)
   const biomeNoise = fbm2D(x * 0.0042 + 2.7, z * 0.0042 - 1.9, 2);
   const westBias = x < -45 ? Math.min(0.45, (-45 - x) / 360) : -0.10;
   const autumnScore = biomeNoise + westBias;
@@ -879,15 +1016,13 @@ function pickWitnessBiomeColor(
       biome: 'autumn',
     };
   }
-  // Rare dramatic ruby-crimson focal tree tucked on hillsides (like right side of screenshot)
   if (idx % 47 === 11) {
     return {
       colorHex: RUBY_ACCENT_PALETTE[idx % RUBY_ACCENT_PALETTE.length],
       biome: 'ruby',
     };
   }
-  // Airy glowing cream/pale-mint blossom trees tucked behind greens (like center-back of screenshot)
-  if (idx % 33 === 7) {
+  if (idx % 37 === 7) {
     return {
       colorHex: BLOSSOM_ACCENT_PALETTE[idx % BLOSSOM_ACCENT_PALETTE.length],
       biome: 'blossom',
@@ -900,16 +1035,16 @@ function pickWitnessBiomeColor(
 }
 
 /**
- * Step 5 Natural Environment layer using *The Witness*'s ACTUAL tree technique:
- * - Fluffy painted alpha-cutout leaf-puff cards with spherical outward bent normals
- * - Baked deep interior AO + bright sunlit outer rim glow on a single coverage-preserved texture
- * - Full-billowing oval/flame plumes & spreading branching groves (zero sharp pine cones)
- * - Low overdraw LOD: 18–22 cards near, 7–9 larger cloud cards on far hillsides
- * - Spatial biome color-blocking: golden autumn grove, emerald/lime valley, ruby & pale blossom accents
+ * Step 5 Natural Environment layer — upgraded volumetric *The Witness*-inspired trees:
+ * - Zero flat intersecting cards (no razor-thin edge-on slivers or spiky paper petals)
+ * - Sculpted multi-lobe 3D cloud canopies with crown-bent normals & baked cavity AO
+ * - Custom painterly shader adding pole-free leaf-cluster stipple & sunlit translucency wrap
+ * - Textured bark (oak + crisp silver-ivory birch) with splayed root buttresses & base AO
+ * - Tighter multi-height woodland groves & volumetric low dome shrubs
  */
 export function buildStep5Foliage(
   circuit: CircuitData,
-  _tex: FoliageTextureSet,
+  tex: FoliageTextureSet,
   prebuilt?: FoliagePrebuiltLayouts
 ): Step5BuildResult {
   const group = new THREE.Group();
@@ -919,27 +1054,38 @@ export function buildStep5Foliage(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  const leafAlphaTest = 0.44;
-  const leafPuffTex = createWitnessLeafPuffTexture(leafAlphaTest);
+  const birchBark = createBirchBarkTexture();
 
-  const witnessTrunkMat = new THREE.MeshStandardMaterial({
+  const witnessDarkBarkMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    map: tex.barkMap,
+    bumpMap: tex.barkBump,
+    bumpScale: 0.04,
     vertexColors: true,
-    roughness: 0.94,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.18,
+  });
+
+  const witnessBirchBarkMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: birchBark.map,
+    bumpMap: birchBark.bump,
+    bumpScale: 0.025,
+    vertexColors: true,
+    roughness: 0.88,
     metalness: 0.0,
     envMapIntensity: 0.16,
   });
 
   const witnessLeafMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: leafPuffTex,
-    alphaTest: leafAlphaTest,
-    side: THREE.FrontSide,
     vertexColors: true,
-    roughness: 0.91,
+    roughness: 0.86,
     metalness: 0.0,
-    envMapIntensity: 0.14,
+    envMapIntensity: 0.16,
   });
+  applyWitnessFoliageShader(witnessLeafMat);
 
   const witnessTuftMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -958,7 +1104,13 @@ export function buildStep5Foliage(
     envMapIntensity: 0.18,
   });
 
-  materials.push(witnessTrunkMat, witnessLeafMat, witnessTuftMat, witnessRockMat);
+  materials.push(
+    witnessDarkBarkMat,
+    witnessBirchBarkMat,
+    witnessLeafMat,
+    witnessTuftMat,
+    witnessRockMat
+  );
 
   const plume = createWitnessPlumeTree();
   const groveFull = createWitnessGroveTree(1409, false);
@@ -989,12 +1141,11 @@ export function buildStep5Foliage(
   const birchNear: TreeInstanceSpec[] = [];
   const birchFar: TreeInstanceSpec[] = [];
 
-  // Map existing pines into billowing Witness plumes & dense overlapping grove trees
   layout.pines.forEach((p, idx) => {
-    const isNear = Math.hypot(p.x * 0.80, (p.z + 185) * 0.94) < 335;
+    const isNear = Math.hypot(p.x * 0.80, (p.z + 185) * 0.94) < 350;
     const { colorHex, biome } = pickWitnessBiomeColor(p.x, p.z, idx);
     const h = p.height * 1.06;
-    const wVar = 1.06 + ((idx * 37) % 100) / 310; // slightly fuller so trees nestle into rich groves
+    const wVar = 1.04 + ((idx * 37) % 100) / 310;
     const spec: TreeInstanceSpec = {
       x: p.x,
       y: p.y - 0.14,
@@ -1019,11 +1170,10 @@ export function buildStep5Foliage(
     }
   });
 
-  // Map broadleafs into lush spreading groves, light-bark autumn trees, & focal accents
   layout.broadleafs.forEach((o, idx) => {
-    const isNear = Math.hypot(o.x * 0.80, (o.z + 185) * 0.94) < 335;
+    const isNear = Math.hypot(o.x * 0.80, (o.z + 185) * 0.94) < 350;
     const { colorHex, biome } = pickWitnessBiomeColor(o.x, o.z, idx + 1000);
-    const h = o.height * 1.16;
+    const h = o.height * 1.15;
     const wVar = 1.04 + ((idx * 53) % 100) / 330;
     const spec: TreeInstanceSpec = {
       x: o.x,
@@ -1047,16 +1197,16 @@ export function buildStep5Foliage(
     }
   });
 
-  addTreeInstances(group, 'WitnessPlume_Near', plumeNear, plume.trunk, plume.canopyNear, witnessTrunkMat, witnessLeafMat, true);
-  addTreeInstances(group, 'WitnessPlume_Far', plumeFar, plume.trunk, plume.canopyFar, witnessTrunkMat, witnessLeafMat, false);
-  addTreeInstances(group, 'WitnessGroveFull_Near', groveFullNear, groveFull.trunk, groveFull.canopyNear, witnessTrunkMat, witnessLeafMat, true);
-  addTreeInstances(group, 'WitnessGroveFull_Far', groveFullFar, groveFull.trunk, groveFull.canopyFar, witnessTrunkMat, witnessLeafMat, false);
-  addTreeInstances(group, 'WitnessGroveWide_Near', groveWideNear, groveWide.trunk, groveWide.canopyNear, witnessTrunkMat, witnessLeafMat, true);
-  addTreeInstances(group, 'WitnessGroveWide_Far', groveWideFar, groveWide.trunk, groveWide.canopyFar, witnessTrunkMat, witnessLeafMat, false);
-  addTreeInstances(group, 'WitnessBirch_Near', birchNear, birch.trunk, birch.canopyNear, witnessTrunkMat, witnessLeafMat, true);
-  addTreeInstances(group, 'WitnessBirch_Far', birchFar, birch.trunk, birch.canopyFar, witnessTrunkMat, witnessLeafMat, false);
+  addTreeInstances(group, 'WitnessPlume_Near', plumeNear, plume.trunk, plume.canopyNear, witnessDarkBarkMat, witnessLeafMat, true);
+  addTreeInstances(group, 'WitnessPlume_Far', plumeFar, plume.trunk, plume.canopyFar, witnessDarkBarkMat, witnessLeafMat, false);
+  addTreeInstances(group, 'WitnessGroveFull_Near', groveFullNear, groveFull.trunk, groveFull.canopyNear, witnessDarkBarkMat, witnessLeafMat, true);
+  addTreeInstances(group, 'WitnessGroveFull_Far', groveFullFar, groveFull.trunk, groveFull.canopyFar, witnessDarkBarkMat, witnessLeafMat, false);
+  addTreeInstances(group, 'WitnessGroveWide_Near', groveWideNear, groveWide.trunk, groveWide.canopyNear, witnessDarkBarkMat, witnessLeafMat, true);
+  addTreeInstances(group, 'WitnessGroveWide_Far', groveWideFar, groveWide.trunk, groveWide.canopyFar, witnessDarkBarkMat, witnessLeafMat, false);
+  addTreeInstances(group, 'WitnessBirch_Near', birchNear, birch.trunk, birch.canopyNear, witnessBirchBarkMat, witnessLeafMat, true);
+  addTreeInstances(group, 'WitnessBirch_Far', birchFar, birch.trunk, birch.canopyFar, witnessBirchBarkMat, witnessLeafMat, false);
 
-  // Trackside Shrubs — fluffy Witness leaf-puff mounds matching the tree canopy style & biome colors
+  // Trackside Shrubs — sculpted multi-dome pillows anchored cleanly in grass
   const bushGeo = createWitnessBushGeometry();
   geometries.push(bushGeo);
   const bushes = new THREE.InstancedMesh(bushGeo, witnessLeafMat, layout.bushes.length);
@@ -1066,9 +1216,9 @@ export function buildStep5Foliage(
   layout.bushes.forEach((b, i) => {
     const biome = pickWitnessBiomeColor(b.x, b.z, i + 2500).biome;
     const palette = biome === 'autumn' ? BUSH_AUTUMN_PALETTE : BUSH_GREEN_PALETTE;
-    _dummy.position.set(b.x, b.y - 0.05, b.z);
+    _dummy.position.set(b.x, b.y - 0.08, b.z);
     _dummy.rotation.set(0, b.rotationY, 0);
-    _dummy.scale.set(b.scaleX * 1.42, b.scaleY * 1.18, b.scaleZ * 1.42);
+    _dummy.scale.set(b.scaleX * 1.45, b.scaleY * 1.2, b.scaleZ * 1.45);
     _dummy.updateMatrix();
     bushes.setMatrixAt(i, _dummy.matrix);
     bushes.setColorAt(i, _color.setHex(palette[i % palette.length]));
@@ -1078,7 +1228,7 @@ export function buildStep5Foliage(
   bushes.computeBoundingSphere();
   group.add(bushes);
 
-  // Barrier-seam Grass Tufts — clean curved sunlit blade clusters (no muddy dark cutouts)
+  // Barrier-seam Grass Tufts
   const tuftGeo = createWitnessGrassTuftGeometry();
   geometries.push(tuftGeo);
   const tufts = new THREE.InstancedMesh(tuftGeo, witnessTuftMat, layout.grassTufts.length);
@@ -1099,7 +1249,7 @@ export function buildStep5Foliage(
   tufts.computeBoundingSphere();
   group.add(tufts);
 
-  // Embedded Mediterranean Limestone & Sandstone Boulders (2 sculpted silhouettes)
+  // Embedded Mediterranean Limestone & Sandstone Boulders
   const rockLoafGeo = createWitnessBoulderGeometry('loaf');
   const rockSlabGeo = createWitnessBoulderGeometry('slab');
   geometries.push(rockLoafGeo, rockSlabGeo);
@@ -1145,7 +1295,8 @@ export function buildStep5Foliage(
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      leafPuffTex.dispose();
+      birchBark.map.dispose();
+      birchBark.bump.dispose();
     },
   };
 }
