@@ -43,7 +43,7 @@ test('trackside layout populates all prop categories with finite coordinates', (
 test('all sponsor boards stay clear of track asphalt and pit lane surface', () => {
   for (const sb of layout.sponsorBoards) {
     if (sb.kind === 'pitwall') {
-      assert.ok(sb.z > 79.0 && sb.z < 81.0, 'pitwall boards mount directly along pit wall');
+      assert.ok(sb.z > 77.0 && sb.z < 80.5, 'pitwall boards mount directly along pit wall');
       continue;
     }
     const nt = queryNearestTrack(sb.x, sb.z, circuit);

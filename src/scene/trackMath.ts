@@ -26,6 +26,10 @@ export interface TrackSample {
   racingLineOffset: number;
   /** Braking intensity [0, 1] for darker rubber deposits entering corners */
   brakingIntensity: number;
+  /** Extra flat terrain runoff shelf width beyond halfWidth on left (-right) side */
+  runoffLeft: number;
+  /** Extra flat terrain runoff shelf width beyond halfWidth on right (+right) side */
+  runoffRight: number;
 }
 
 export interface PitSample {
@@ -100,14 +104,14 @@ export const MAIN_CONTROL_POINTS: Vec3[] = [
 ];
 
 export const PIT_CONTROL_POINTS: Vec3[] = [
-  { x: -144, y: 1.96, z: 85.6 },
-  { x: -112, y: 2.00, z: 74.8 },
+  { x: -144, y: 1.96, z: 82.9 },
+  { x: -112, y: 2.00, z: 73.6 },
   { x: -80, y: 2.02, z: 68.5 },
   { x: -22, y: 2.02, z: 68.0 },
   { x: 48, y: 2.04, z: 68.0 },
   { x: 94, y: 2.16, z: 69.2 },
-  { x: 122, y: 2.42, z: 77.4 },
-  { x: 154, y: 2.74, z: 86.2 },
+  { x: 122, y: 2.42, z: 76.0 },
+  { x: 154, y: 2.74, z: 83.2 },
 ];
 
 function clamp(v: number, min: number, max: number): number {
@@ -369,8 +373,8 @@ export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): Circui
     };
     const up = vecNorm(vecCross(right, tangent));
 
-    // Width widens subtly in tighter corners & braking hairpins for realism
-    const halfWidth = 6.2 + clamp(Math.abs(curv) * 60, 0, 1.35);
+    // *Blur*-ready arcade combat width: 19.0 m straights, widening up to 22.0 m in corners
+    const halfWidth = 9.5 + clamp(Math.abs(curv) * 65, 0, 1.5);
 
     // Curvature > 0 (turning LEFT) => inside apex is -right; curvature < 0 (turning RIGHT) => apex is +right
     const apexPull = clamp(-curv * 240, -1, 1);
@@ -406,6 +410,8 @@ export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): Circui
       halfWidth,
       racingLineOffset,
       brakingIntensity: braking[i],
+      runoffLeft: 0,
+      runoffRight: 0,
     });
   }
 
@@ -418,6 +424,67 @@ export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): Circui
       t: i / sampleCount,
       s: i * ds,
     });
+  }
+
+  // Precompute smooth outer-corner runoff shelves matching safetyMath gravel trap footprints
+  // so gravel traps and tire barriers sit on level, driveable shelves instead of plunging off hillsides.
+  const computeSideRunoff = (outsideSide: -1 | 1): number[] => {
+    const flags = new Array<boolean>(sampleCount);
+    for (let i = 0; i < sampleCount; i++) {
+      const c = rotated[i].curvature;
+      flags[i] = outsideSide === 1 ? c > 0.0092 : c < -0.0092;
+    }
+    // Fill tiny gaps (<= 4 samples) matching safetyMath.findContiguousSpans
+    const filled = flags.slice();
+    for (let i = 0; i < sampleCount; i++) {
+      if (!flags[i]) {
+        let leftTrue = false;
+        let rightTrue = false;
+        for (let k = 1; k <= 4; k++) {
+          if (flags[(i - k + sampleCount) % sampleCount]) leftTrue = true;
+          if (flags[(i + k) % sampleCount]) rightTrue = true;
+        }
+        if (leftTrue && rightTrue) filled[i] = true;
+      }
+    }
+
+    const raw = new Array<number>(sampleCount).fill(0);
+    for (let i = 0; i < sampleCount; i++) {
+      if (!filled[i]) continue;
+      const p = rotated[i].position;
+      // Skip pit lane / paddock side along the main straight
+      if (outsideSide === -1 && p.z > 74 && p.x > -168 && p.x < 176) continue;
+      const depth = Math.min(14.5, 9.5 + Math.abs(rotated[i].curvature) * 240);
+      // Cover gravel innerOffset (1.95) + depth + barrier/tire clearance (~4.0 m margin)
+      raw[i] = 1.95 + depth + 4.0;
+    }
+
+    // Expand each high-curvature span by [-6, +8] (covering gravel trap entry/exit lead-in)
+    // and cosine-taper over ±10 additional samples so the shelf blends naturally into hillside verges.
+    const out = new Array<number>(sampleCount).fill(0);
+    for (let i = 0; i < sampleCount; i++) {
+      if (raw[i] <= 0) continue;
+      const target = raw[i];
+      for (let d = -16; d <= 18; d++) {
+        const idx = (i + d + sampleCount) % sampleCount;
+        let w = 1;
+        if (d < -6) {
+          w = smoothstep(-16, -6, d);
+        } else if (d > 8) {
+          w = 1 - smoothstep(8, 18, d);
+        }
+        const val = target * w;
+        if (val > out[idx]) out[idx] = val;
+      }
+    }
+    return out;
+  };
+
+  const runoffRightArr = computeSideRunoff(1);
+  const runoffLeftArr = computeSideRunoff(-1);
+  for (let i = 0; i < sampleCount; i++) {
+    rotated[i].runoffRight = runoffRightArr[i];
+    rotated[i].runoffLeft = runoffLeftArr[i];
   }
 
   // Build pit lane samples and smoothly conform BOTH junctions to exact main track surface elevation
@@ -630,8 +697,11 @@ export function getTerrainHeight(x: number, z: number, circuit = getCircuitData(
     h = lerp(h, pit.pitY - 0.14, pitBlend);
   }
 
-  // Softly blend toward main track corridor (always stays slightly below road edge so zero Z-fighting)
-  const roadEdge = nearest.sample.halfWidth + 1.85;
+  // Softly blend toward main track corridor (always stays slightly below road edge so zero Z-fighting).
+  // Extend the flat roadbed outward behind gravel traps on the outside of bends so runoffs stay level.
+  const sideRunoff =
+    nearest.signedOffset >= 0 ? nearest.sample.runoffRight : nearest.sample.runoffLeft;
+  const roadEdge = nearest.sample.halfWidth + Math.max(1.85, sideRunoff);
   const shoulderBlend = 1 - smoothstep(roadEdge, roadEdge + 24, nearest.distance);
   const targetRoadbedY = nearest.roadY - 0.14;
   h = lerp(h, targetRoadbedY, shoulderBlend);

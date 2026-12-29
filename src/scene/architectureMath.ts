@@ -71,14 +71,14 @@ export function buildArchitectureLayout(circuit: CircuitData): ArchitectureLayou
 
   // 3. Main Covered Grandstand outside main straight facing North (-Z)
   const gsMainGroundY = Math.min(
-    getTerrainHeight(-35, 114, circuit),
-    getTerrainHeight(22, 114, circuit),
-    getTerrainHeight(74, 114, circuit)
+    getTerrainHeight(-35, 118, circuit),
+    getTerrainHeight(22, 118, circuit),
+    getTerrainHeight(74, 118, circuit)
   );
   const grandstandMain: ArchFootprint = {
     id: 'grandstand-main',
     centerX: 18,
-    centerZ: 118.5,
+    centerZ: 123.5,
     width: 116,
     depth: 19,
     rotationY: Math.PI, // faces -Z toward main straight & pit complex
@@ -87,7 +87,7 @@ export function buildArchitectureLayout(circuit: CircuitData): ArchitectureLayou
 
   // 4. Turn 1 Spectator Grandstand outside main straight braking zone
   const t1GsX = 144;
-  const t1GsZ = 117.5;
+  const t1GsZ = 122.5;
   const t1Ground = Math.min(
     getTerrainHeight(t1GsX - 20, t1GsZ, circuit),
     getTerrainHeight(t1GsX + 20, t1GsZ, circuit)
@@ -105,8 +105,8 @@ export function buildArchitectureLayout(circuit: CircuitData): ArchitectureLayou
   // 5. Start/Finish Gantry spanning right over the checkered line (index 0)
   const startGantry = {
     x: sf.position.x,
-    leftZ: 79.4,   // aligns right over pit wall concrete footing
-    rightZ: 103.6, // anchored cleanly outside right Armco barrier
+    leftZ: 77.6,   // aligns right over pit wall concrete footing
+    rightZ: 106.8, // anchored cleanly outside right Armco barrier
     roadY: sf.position.y,
     clearanceY: sf.position.y + 7.8,
   };
@@ -115,7 +115,7 @@ export function buildArchitectureLayout(circuit: CircuitData): ArchitectureLayou
   const timingStand = {
     startX: -14,
     endX: 48,
-    z: 78.6,
+    z: 76.8,
     baseY: 1.98,
   };
 

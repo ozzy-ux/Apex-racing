@@ -8,6 +8,7 @@ import {
   buildSafetyLayout,
   circularSpanLength,
   getBarrierOffsetAt,
+  getGravelMoundOffset,
   type SafetyLayout,
 } from './safetyMath';
 import type { SafetyTextureSet } from './safetyTextures';
@@ -199,7 +200,7 @@ function createGravelTraps(
         const z = s.position.z + s.right.z * lat;
         const groundY = getTerrainHeight(x, z, circuit);
         // Subtle raked mound rising gently at back edge into tire stack (clears terrain cleanly)
-        const mound = frac > 0.88 ? -0.14 : 0.11 + Math.sin(frac * Math.PI * 6) * 0.03 + frac * 0.14;
+        const mound = getGravelMoundOffset(frac);
         const y = groundY + mound;
         positions.push(x, y, z);
         uvs.push(distOut / 4.2, vDist);

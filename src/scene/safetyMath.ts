@@ -95,6 +95,60 @@ export function isIndexInCircularSpan(idx: number, start: number, end: number, n
 }
 
 /**
+ * Returns the vertical offset (m) of the gravel trap mesh relative to terrain height
+ * at normalized trap depth fraction [0 = track edge, 1 = behind tire wall].
+ */
+export function getGravelMoundOffset(frac: number): number {
+  const f = Math.max(0, Math.min(1, frac));
+  return f > 0.88 ? -0.14 : 0.11 + Math.sin(f * Math.PI * 6) * 0.03 + f * 0.14;
+}
+
+/**
+ * Linearly interpolated mound offset matching the 6-column gravel strip geometry
+ * so vehicle tires stay flush with rendered gravel triangles across the full trap width.
+ */
+export function getGravelMeshSurfaceOffset(frac: number): number {
+  const f = Math.max(0, Math.min(1, frac));
+  const seg = Math.min(4, Math.floor(f * 5));
+  const f0 = seg / 5;
+  const f1 = (seg + 1) / 5;
+  const u = (f - f0) / (f1 - f0);
+  const h0 = getGravelMoundOffset(f0);
+  const h1 = getGravelMoundOffset(f1);
+  return h0 + (h1 - h0) * u;
+}
+
+/**
+ * Checks whether a point outside the track asphalt edge lies on a gravel trap surface
+ * and returns its exact height offset above getTerrainHeight.
+ */
+export function queryGravelTrapAt(
+  sampleIdx: number,
+  side: -1 | 1,
+  distFromEdge: number,
+  n: number,
+  gravelTraps: GravelTrapSpan[]
+): { inGravel: boolean; moundOffset: number } {
+  for (const gt of gravelTraps) {
+    if (gt.side !== side) continue;
+    if (!isIndexInCircularSpan(sampleIdx, gt.startIndex, gt.endIndex, n)) continue;
+    const len = circularSpanLength(gt.startIndex, gt.endIndex, n);
+    const pos = circularSpanLength(gt.startIndex, sampleIdx, n);
+    const u = len > 0 ? pos / len : 0.5;
+    const taper = Math.sin(u * Math.PI);
+    const depth = gt.depthMeters * (0.45 + 0.55 * taper);
+    const distOut = distFromEdge - gt.innerOffsetFromEdge;
+    if (distOut >= -0.05 && distOut <= depth) {
+      return {
+        inGravel: true,
+        moundOffset: getGravelMeshSurfaceOffset(distOut / Math.max(0.01, depth)),
+      };
+    }
+  }
+  return { inGravel: false, moundOffset: 0 };
+}
+
+/**
  * Finds contiguous spans along the closed loop matching a predicate.
  */
 function findContiguousSpans(
@@ -345,7 +399,7 @@ export function buildSafetyLayout(circuit: CircuitData): SafetyLayout {
   const pitWallRange = {
     startX: -94,
     endX: 102,
-    z: 79.4,
+    z: 77.6,
   };
 
   return {

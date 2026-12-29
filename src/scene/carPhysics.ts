@@ -6,7 +6,12 @@ import {
   type TrackSample,
   type Vec3,
 } from './trackMath';
-import { getBarrierOffsetAt, isPitCorridorSideLeft, type SafetyLayout } from './safetyMath';
+import {
+  getBarrierOffsetAt,
+  isPitCorridorSideLeft,
+  queryGravelTrapAt,
+  type SafetyLayout,
+} from './safetyMath';
 
 export type TrackSurface = 'asphalt' | 'kerb' | 'gravel' | 'grass';
 
@@ -134,12 +139,23 @@ export function sampleTrackInterpolated(s: number, circuit: CircuitData): Interp
  * Computes interpolated road Y, slope pitch, and banking roll at world (x, z)
  * using the nearest pair of track samples so the car hugs crests and banking smoothly.
  */
-function sampleGroundFrame(
+function sampleGroundHeight(
   x: number,
   z: number,
   nearestIdx: number,
-  circuit: CircuitData
-): { y: number; tangent: Vec3; right: Vec3; up: Vec3; halfWidth: number; signedOffset: number; s: number; bankAngle: number } {
+  circuit: CircuitData,
+  safetyLayout: SafetyLayout
+): {
+  y: number;
+  tangent: Vec3;
+  right: Vec3;
+  up: Vec3;
+  halfWidth: number;
+  signedOffset: number;
+  s: number;
+  bankAngle: number;
+  offRoadBlend: number;
+} {
   const { samples, totalLength } = circuit;
   const n = samples.length;
   const cur: TrackSample = samples[nearestIdx];
@@ -179,14 +195,28 @@ function sampleGroundFrame(
 
   const distFromCenter = Math.abs(signedOffset);
   let y = roadY;
-  if (distFromCenter > halfWidth + 1.8) {
-    // Smoothly blend onto terrain outside the asphalt shoulder
-    const terrainY = getTerrainHeight(x, z, circuit);
-    const blend = clamp((distFromCenter - (halfWidth + 1.8)) / 2.2, 0, 1);
-    y = roadY + (Math.max(terrainY, roadY - 0.16) - roadY) * blend;
+  let offRoadBlend = 0;
+  if (distFromCenter > halfWidth + 1.1) {
+    // Follow actual terrain (plus raked gravel mound when over a trap) without clamping height
+    const side: -1 | 1 = signedOffset >= 0 ? 1 : -1;
+    const distFromEdge = distFromCenter - halfWidth;
+    const gravel = queryGravelTrapAt(nearestIdx, side, distFromEdge, n, safetyLayout.gravelTraps);
+    const terrainY = getTerrainHeight(x, z, circuit) + (gravel.inGravel ? gravel.moundOffset : 0);
+    offRoadBlend = clamp((distFromCenter - (halfWidth + 1.1)) / 1.4, 0, 1);
+    y = roadY + (terrainY - roadY) * offRoadBlend;
   }
 
-  return { y, tangent, right, up, halfWidth, signedOffset, s, bankAngle };
+  return { y, tangent, right, up, halfWidth, signedOffset, s, bankAngle, offRoadBlend };
+}
+
+function samplePointSurfaceY(
+  x: number,
+  z: number,
+  circuit: CircuitData,
+  safetyLayout: SafetyLayout
+): number {
+  const nearest = queryNearestTrack(x, z, circuit);
+  return sampleGroundHeight(x, z, nearest.index, circuit, safetyLayout).y;
 }
 
 function computeGearAndRpm(speedMs: number): { gear: number; rpm: number } {
@@ -239,10 +269,10 @@ export function createInitialCarState(circuit: CircuitData): CarState {
   };
 }
 
-function classifySurface(absOffset: number, halfWidth: number, isGravelSide: boolean): TrackSurface {
+function classifySurface(absOffset: number, halfWidth: number, inGravel: boolean): TrackSurface {
   if (absOffset <= halfWidth + 0.15) return 'asphalt';
   if (absOffset <= halfWidth + 1.35) return 'kerb';
-  if (isGravelSide && absOffset <= halfWidth + 8.5) return 'gravel';
+  if (inGravel) return 'gravel';
   return 'grass';
 }
 
@@ -261,13 +291,14 @@ export function stepCarPhysics(
   const absOffPrev = Math.abs(prevNearest.signedOffset);
   const sidePrev: -1 | 1 = prevNearest.signedOffset >= 0 ? 1 : -1;
 
-  const hasGravel = safetyLayout.gravelTraps.some(
-    (gt) =>
-      gt.side === sidePrev &&
-      ((gt.endIndex >= gt.startIndex && prevNearest.index >= gt.startIndex && prevNearest.index <= gt.endIndex) ||
-        (gt.endIndex < gt.startIndex && (prevNearest.index >= gt.startIndex || prevNearest.index <= gt.endIndex)))
+  const prevGravel = queryGravelTrapAt(
+    prevNearest.index,
+    sidePrev,
+    absOffPrev - prevNearest.sample.halfWidth,
+    n,
+    safetyLayout.gravelTraps
   );
-  const surface = classifySurface(absOffPrev, prevNearest.sample.halfWidth, hasGravel);
+  const surface = classifySurface(absOffPrev, prevNearest.sample.halfWidth, prevGravel.inGravel);
   const offTrack = surface === 'gravel' || surface === 'grass';
 
   // Longitudinal acceleration, braking & surface drag
@@ -375,20 +406,40 @@ export function stepCarPhysics(
     heading = lerpAngle(heading, alignTarget, Math.min(1, dt * 8));
   }
 
-  // Smoothly ground car height, slope pitch, and banking roll to asphalt
-  const ground = sampleGroundFrame(x, z, nearest.index, circuit);
-  const forwardSlopeY =
-    Math.sin(heading) * ground.tangent.x + Math.cos(heading) * ground.tangent.z >= 0
-      ? ground.tangent.y
-      : -ground.tangent.y;
-  const slopePitch = -Math.asin(clamp(forwardSlopeY, -0.45, 0.45));
+  // Ground car height, slope pitch, and roll to asphalt or true off-track/gravel surface
+  const ground = sampleGroundHeight(x, z, nearest.index, circuit, safetyLayout);
+  const forwardX = Math.sin(heading);
+  const forwardZ = Math.cos(heading);
+  // With forward = (sin(h), 0, cos(h)) and up = +Y, local left (+X at h=0) is (cos(h), 0, -sin(h))
+  const leftCarX = Math.cos(heading);
+  const leftCarZ = -Math.sin(heading);
+
+  const forwardDotTrack = forwardX * ground.tangent.x + forwardZ * ground.tangent.z;
+  const forwardSlopeY = forwardDotTrack >= 0 ? ground.tangent.y : -ground.tangent.y;
+  let slopePitch = -Math.asin(clamp(forwardSlopeY, -0.45, 0.45));
+  let groundRoll = -ground.bankAngle * Math.sign(forwardDotTrack || 1);
+
+  if (ground.offRoadBlend > 0.01) {
+    // Sample surface height across the car's footprint so chassis hugs sloped runoff / gravel
+    const halfLen = 1.45;
+    const halfTrack = 0.85;
+    const yFront = samplePointSurfaceY(x + forwardX * halfLen, z + forwardZ * halfLen, circuit, safetyLayout);
+    const yBack = samplePointSurfaceY(x - forwardX * halfLen, z - forwardZ * halfLen, circuit, safetyLayout);
+    const yLeft = samplePointSurfaceY(x + leftCarX * halfTrack, z + leftCarZ * halfTrack, circuit, safetyLayout);
+    const yRight = samplePointSurfaceY(x - leftCarX * halfTrack, z - leftCarZ * halfTrack, circuit, safetyLayout);
+    const terrainPitch = -Math.atan2(yFront - yBack, halfLen * 2);
+    // Positive Z rotation lifts local left (+X at h=0) upward
+    const terrainRoll = Math.atan2(yLeft - yRight, halfTrack * 2);
+    const w = ground.offRoadBlend;
+    slopePitch = slopePitch + (clamp(terrainPitch, -0.45, 0.45) - slopePitch) * w;
+    groundRoll = groundRoll + (clamp(terrainRoll, -0.45, 0.45) - groundRoll) * w;
+  }
+
   const accelPitch = clamp(-accel * 0.0022, -0.045, 0.045);
   const targetPitch = slopePitch + accelPitch;
 
   const lateralG = clamp(yawRate * absSpeed * 0.0038, -0.08, 0.08);
-  const targetRoll = -ground.bankAngle * Math.sign(
-    Math.sin(heading) * ground.tangent.x + Math.cos(heading) * ground.tangent.z || 1
-  ) - lateralG;
+  const targetRoll = groundRoll - lateralG;
 
   const pitch = state.pitch + (targetPitch - state.pitch) * Math.min(1, dt * 10);
   const roll = state.roll + (targetRoll - state.roll) * Math.min(1, dt * 10);

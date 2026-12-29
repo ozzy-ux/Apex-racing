@@ -99,9 +99,9 @@ function isInPaddockOrConcourse(x: number, z: number): boolean {
   // Paddock asphalt apron + pit garage + race control + timing pylon east lawn buffer
   if (x > -95 && x < 106 && z > 35 && z < 73) return true;
   // Main Grandstand + front/side viewing concourse corridor
-  if (x > -52 && x < 88 && z > 98 && z < 136) return true;
+  if (x > -52 && x < 88 && z > 98 && z < 142) return true;
   // Turn 1 Grandstand + viewing apron
-  if (x > 106 && x < 182 && z > 98 && z < 135) return true;
+  if (x > 106 && x < 182 && z > 98 && z < 141) return true;
   // Keep Overview camera sightline corridor open right in front of grandstands
   if (x > -240 && x < -45 && z > 102 && z < 360) {
     return true;
