@@ -103,8 +103,7 @@ function isInPaddockOrConcourse(x: number, z: number): boolean {
   // Turn 1 Grandstand + viewing apron
   if (x > 106 && x < 182 && z > 98 && z < 135) return true;
   // Keep Overview camera sightline corridor open right in front of grandstands
-  if (x > -158 && x < -45 && z > 102 && z < 260) {
-    // Allow low bushes? No, keep tall trees clear along the camera cone south-west!
+  if (x > -240 && x < -45 && z > 102 && z < 360) {
     return true;
   }
   return false;
@@ -201,25 +200,25 @@ export function buildFoliageLayout(
   const grassTufts: GrassTuftSpec[] = [];
   const rocks: RockSpec[] = [];
 
-  // 1. Alpine Pines / Conifers wrapping valley ridges, S-curves backdrop & distant hills
+  // 1. Alpine Pines / Plume & Grove trees wrapping valley ridges, back loop & distant hills
   let pineAttempts = 0;
-  const targetPines = 680;
-  while (pines.length < targetPines && pineAttempts < 11000) {
+  const targetPines = 1240;
+  while (pines.length < targetPines && pineAttempts < 24000) {
     pineAttempts++;
-    // Mix inner-hillside groves & lush outer valley forest rim
-    const isOuter = rng() < 0.68;
+    // Mix inner-hillside groves & lush outer valley forest rim centered around the 3 km loop
+    const isOuter = rng() < 0.62;
     const angle = rng() * Math.PI * 2;
-    const radius = isOuter ? 260 + rng() * 420 : 75 + rng() * 255;
+    const radius = isOuter ? 430 + rng() * 420 : 95 + rng() * 390;
     const x = Math.cos(angle) * radius * 1.18;
-    const z = Math.sin(angle) * radius * 0.88;
+    const z = -195 + Math.sin(angle) * radius * 0.92;
 
     // Organic woodland grove noise mask so meadows and forests breathe naturally
-    const forestMask = fbm2D(x * 0.0068 + 5.2, z * 0.0068 + 8.7, 3);
-    if (!isOuter && forestMask < 0.42) continue;
-    if (isOuter && forestMask < 0.28) continue;
+    const forestMask = fbm2D(x * 0.0058 + 5.2, z * 0.0058 + 8.7, 3);
+    if (!isOuter && forestMask < 0.40) continue;
+    if (isOuter && forestMask < 0.26) continue;
 
-    // Favor keeping the central infield south of the S-curves partially open meadow for grand sightlines
-    if (x > -175 && x < 155 && z > -25 && z < 42 && rng() < 0.82) continue;
+    // Keep the immediate infield meadow south of the mid-valley S-curves partially open for grand sightlines
+    if (x > -175 && x < 145 && z > -65 && z < 35 && rng() < 0.78) continue;
 
     if (!isClearOfPropsAndBuildings(x, z, 6.5)) continue;
 
@@ -259,16 +258,16 @@ export function buildFoliageLayout(
 
   // 2. Broadleaf / Deciduous Trees (lower valley groves, grandstand flanks, paddock edge accents)
   let oakAttempts = 0;
-  const targetOaks = 130;
-  while (broadleafs.length < targetOaks && oakAttempts < 3800) {
+  const targetOaks = 240;
+  while (broadleafs.length < targetOaks && oakAttempts < 7800) {
     oakAttempts++;
-    const x = (rng() - 0.5) * 760;
-    const z = (rng() - 0.5) * 520;
-    const radial = Math.hypot(x * 0.85, z * 1.15);
-    if (radial > 390) continue;
+    const x = (rng() - 0.5) * 1240;
+    const z = -195 + (rng() - 0.5) * 860;
+    const radial = Math.hypot(x * 0.80, (z + 195) * 0.94);
+    if (radial > 610) continue;
 
-    const groveMask = fbm2D(x * 0.0085 - 11.4, z * 0.0085 + 3.1, 3);
-    if (groveMask < 0.42) continue;
+    const groveMask = fbm2D(x * 0.0072 - 11.4, z * 0.0072 + 3.1, 3);
+    if (groveMask < 0.40) continue;
 
     if (!isClearOfPropsAndBuildings(x, z, 7.0)) continue;
 
@@ -340,11 +339,11 @@ export function buildFoliageLayout(
 
   // 3. Bushes / Shrubs tucked at forest edges & trackside banks (never blocking asphalt/gravel!)
   let bushAttempts = 0;
-  while (bushes.length < 220 && bushAttempts < 2800) {
+  while (bushes.length < 360 && bushAttempts < 5200) {
     bushAttempts++;
-    const x = (rng() - 0.5) * 760;
-    const z = (rng() - 0.5) * 520;
-    if (Math.hypot(x * 0.85, z * 1.15) > 420) continue;
+    const x = (rng() - 0.5) * 1240;
+    const z = -195 + (rng() - 0.5) * 880;
+    if (Math.hypot(x * 0.80, (z + 195) * 0.94) > 640) continue;
 
     // 45% cluster near an existing tree, 55% natural meadow patch
     let bx = x;
@@ -401,15 +400,16 @@ export function buildFoliageLayout(
     }
   }
 
-  // 5. Hillside Rocks & Outcrop Boulders (north ridge behind S-curves & Turn 1 outer slopes)
+  // 5. Hillside Rocks & Outcrop Boulders (north ridge & outer hillside slopes)
   let rockAttempts = 0;
-  while (rocks.length < 95 && rockAttempts < 1400) {
+  while (rocks.length < 160 && rockAttempts < 2600) {
     rockAttempts++;
-    const x = (rng() - 0.5) * 780;
-    const z = (rng() - 0.5) * 560;
-    if (Math.hypot(x * 0.85, z * 1.15) > 480) continue;
+    const x = (rng() - 0.5) * 1280;
+    const z = -195 + (rng() - 0.5) * 900;
+    const radial = Math.hypot(x * 0.80, (z + 195) * 0.94);
+    if (radial > 690) continue;
     // Favor steeper hillside zones (north ridge & outer edges)
-    const isHill = z < -115 || Math.hypot(x, z) > 280;
+    const isHill = z < -280 || radial > 440;
     if (!isHill && rng() < 0.78) continue;
 
     if (isInPaddockOrConcourse(x, z)) continue;

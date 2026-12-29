@@ -9,10 +9,10 @@ import {
 
 const circuit = buildCircuitData();
 
-test('circuit loop length is realistic full-scale (~1.2 to 1.7 km)', () => {
+test('circuit loop length is realistic full-scale (~2.8 to 3.25 km)', () => {
   assert.ok(
-    circuit.totalLength >= 1200 && circuit.totalLength <= 1700,
-    `Expected length 1200-1700m, got ${circuit.totalLength.toFixed(1)}m`
+    circuit.totalLength >= 2800 && circuit.totalLength <= 3250,
+    `Expected length 2800-3250m, got ${circuit.totalLength.toFixed(1)}m`
   );
 });
 

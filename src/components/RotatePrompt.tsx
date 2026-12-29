@@ -45,7 +45,7 @@ export function RotatePrompt() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0e1116]/95 px-6 text-center backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0e1116]/96 px-6 text-center"
       role="dialog"
       aria-modal="true"
       aria-label="Rotate device to landscape"

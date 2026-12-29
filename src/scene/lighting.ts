@@ -42,7 +42,7 @@ const MOOD_CONFIGS: Record<LightingMood, MoodConfig> = {
     hemiGround: 0x8f7d3c,
     hemiIntensity: 0.88,
     fogColor: 0x90cbeb,
-    fogDensity: 0.00028,
+    fogDensity: 0.00021,
     exposure: 0.86,
     environmentIntensity: 0.56,
     rimColor: 0x7abfff,
@@ -105,7 +105,7 @@ function createPainterlySkyDome(): {
   material: THREE.ShaderMaterial;
   dispose: () => void;
 } {
-  const geometry = new THREE.SphereGeometry(6200, 32, 20);
+  const geometry = new THREE.SphereGeometry(7600, 32, 20);
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -183,11 +183,11 @@ function createHorizonClouds(): {
 
   for (let i = 0; i < cloudCount; i++) {
     const angle = (i / cloudCount) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-    const dist = 2250 + rand() * 300;
+    const dist = 2750 + rand() * 360;
     const cx = Math.cos(angle) * dist;
-    const cz = Math.sin(angle) * dist;
-    const baseY = 465 + rand() * 115;
-    const clusterScale = 0.64 + rand() * 0.34;
+    const cz = -185 + Math.sin(angle) * dist;
+    const baseY = 510 + rand() * 125;
+    const clusterScale = 0.72 + rand() * 0.36;
     const puffCount = 3 + (i % 2 === 0 ? 1 : 0);
 
     for (let p = 0; p < puffCount; p++) {
@@ -282,6 +282,7 @@ export interface LightingRig {
   hemiLight: THREE.HemisphereLight;
   rimLight: THREE.DirectionalLight;
   applyMood: (mood: LightingMood) => void;
+  setShadowFocus: (x: number, z: number, halfExtent: number) => void;
   dispose: () => void;
 }
 
@@ -293,7 +294,8 @@ export interface LightingRig {
 export function createLightingRig(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  isMobile = false
 ): LightingRig {
   const skyDome = createPainterlySkyDome();
   scene.add(skyDome.mesh);
@@ -303,17 +305,19 @@ export function createLightingRig(
 
   const sunLight = new THREE.DirectionalLight(0xffefc2, 3.35);
   sunLight.castShadow = !isSoftwareGl;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
-  const shadowSize = 310;
+  const shadowMapSize = isMobile ? 1024 : 2048;
+  sunLight.shadow.mapSize.width = shadowMapSize;
+  sunLight.shadow.mapSize.height = shadowMapSize;
+  const shadowSize = 620;
   sunLight.shadow.camera.left = -shadowSize;
   sunLight.shadow.camera.right = shadowSize;
   sunLight.shadow.camera.top = shadowSize;
   sunLight.shadow.camera.bottom = -shadowSize;
   sunLight.shadow.camera.near = 20;
-  sunLight.shadow.camera.far = 900;
+  sunLight.shadow.camera.far = 1900;
   sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.05;
+  sunLight.shadow.normalBias = 0.06;
+  sunLight.target.position.set(0, 0, -185);
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -343,11 +347,11 @@ export function createLightingRig(
     clouds.material.uniforms.uBrightness.value = cfg.cloudBrightness;
     clouds.material.uniforms.uOpacity.value = cfg.cloudOpacity;
 
-    sunLight.position.copy(sunVec).multiplyScalar(380);
+    sunLight.position.copy(sunVec).multiplyScalar(680).add(sunLight.target.position);
     sunLight.color.setHex(cfg.sunColor);
     sunLight.intensity = cfg.sunIntensity;
 
-    rimLight.position.set(-sunVec.x * 260, 120, -sunVec.z * 260);
+    rimLight.position.set(-sunVec.x * 320, 140, -sunVec.z * 320 - 185);
     rimLight.color.setHex(cfg.rimColor);
     rimLight.intensity = cfg.rimIntensity;
 
@@ -361,6 +365,20 @@ export function createLightingRig(
     renderer.toneMappingExposure = cfg.exposure;
   };
 
+  const setShadowFocus = (x: number, z: number, halfExtent: number) => {
+    sunLight.target.position.set(x, 0, z);
+    sunLight.position.copy(sunVec).multiplyScalar(680).add(sunLight.target.position);
+    sunLight.target.updateMatrixWorld();
+    const cam = sunLight.shadow.camera;
+    if (cam.right !== halfExtent) {
+      cam.left = -halfExtent;
+      cam.right = halfExtent;
+      cam.top = halfExtent;
+      cam.bottom = -halfExtent;
+      cam.updateProjectionMatrix();
+    }
+  };
+
   applyMood('golden');
 
   return {
@@ -369,6 +387,7 @@ export function createLightingRig(
     hemiLight,
     rimLight,
     applyMood,
+    setShadowFocus,
     dispose: () => {
       skyDome.dispose();
       clouds.dispose();

@@ -58,7 +58,7 @@ export function DrivingControls({ hud, onTouchInputChange }: DrivingControlsProp
     <>
       {/* Top-center compact lap counter & timer */}
       {hud ? (
-        <div className="pointer-events-none fixed left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border border-white/15 bg-[#0e1116]/85 px-3 py-1.5 backdrop-blur-sm">
+        <div className="pointer-events-none fixed left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border border-white/15 bg-[#0e1116]/90 px-3 py-1.5">
           <div className="flex items-baseline gap-1.5">
             <span className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
               Lap
@@ -83,7 +83,7 @@ export function DrivingControls({ hud, onTouchInputChange }: DrivingControlsProp
       ) : null}
 
       {/* Compact speedometer / gear / RPM bar */}
-      <div className="pointer-events-none fixed bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col gap-1.5 rounded-md border border-white/15 bg-[#0e1116]/88 px-3.5 py-2 backdrop-blur-sm">
+      <div className="pointer-events-none fixed bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col gap-1.5 rounded-md border border-white/15 bg-[#0e1116]/92 px-3.5 py-2">
         <div className="flex items-baseline gap-3">
           <div className="flex items-baseline gap-1.5">
             <span className="font-mono-tech text-2xl font-bold leading-none tabular-nums text-white">
@@ -107,9 +107,9 @@ export function DrivingControls({ hud, onTouchInputChange }: DrivingControlsProp
         </div>
         <div className="h-1.5 w-40 overflow-hidden rounded-sm bg-white/10">
           <div
-            className="h-full transition-[width] duration-75"
+            className="h-full w-full origin-left will-change-transform"
             style={{
-              width: `${rpmPct}%`,
+              transform: `scaleX(${rpmPct / 100})`,
               backgroundColor: rpmPct > 86 ? '#e04f3d' : rpmPct > 65 ? '#f0a23b' : '#f4f6f8',
             }}
           />

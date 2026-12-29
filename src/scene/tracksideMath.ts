@@ -243,11 +243,25 @@ export function buildTracksideLayout(
     { id: 'flood-gs-west', x: -34, z: 134, aimX: -12, aimZ: 92, height: 22 },
     { id: 'flood-gs-east', x: 72, z: 134, aimX: 56, aimZ: 92, height: 22 },
     { id: 'flood-t1-gs', x: 170, z: 133, aimX: 162, aimZ: 90, height: 21 },
-    // Outer circuit strategic masts
-    { id: 'flood-t1-apex', x: 294, z: 54, aimX: 256, aimZ: 52, height: 20 },
-    { id: 'flood-scurves', x: 164, z: -90, aimX: 148, aimZ: -56, height: 19 },
-    { id: 'flood-crest', x: -68, z: -158, aimX: -62, aimZ: -124, height: 19 },
-    { id: 'flood-final', x: -292, z: 68, aimX: -252, aimZ: 56, height: 20 },
+    // Outer circuit strategic masts sampled dynamically along the 3 km loop
+    ...([
+      { id: 'flood-t1-apex', frac: 0.09, side: 1 as const, height: 20 },
+      { id: 'flood-east-loop', frac: 0.27, side: 1 as const, height: 19 },
+      { id: 'flood-scurves', frac: 0.44, side: -1 as const, height: 19 },
+      { id: 'flood-crest', frac: 0.62, side: 1 as const, height: 19 },
+      { id: 'flood-final', frac: 0.86, side: 1 as const, height: 20 },
+    ].map((o) => {
+      const s = samples[Math.floor(o.frac * n) % n];
+      const lat = o.side * (s.halfWidth + 24);
+      return {
+        id: o.id,
+        x: s.position.x + s.right.x * lat,
+        z: s.position.z + s.right.z * lat,
+        aimX: s.position.x,
+        aimZ: s.position.z,
+        height: o.height,
+      };
+    })),
   ];
 
   rawMasts.forEach((m) => {
@@ -345,12 +359,20 @@ export function buildTracksideLayout(
     });
   });
 
-  // 6. Aviation Windsocks at exposed wind points (Turn 1, Ridge Crest, Paddock edge)
+  // 6. Aviation Windsocks at exposed wind points (Paddock edge, Turn 1, highest Ridge Crest)
   const windsocks: WindsockSpec[] = [];
+  let crestSample = samples[Math.floor(n * 0.65)];
+  for (let i = 0; i < n; i++) {
+    if (samples[i].position.y > crestSample.position.y) crestSample = samples[i];
+  }
   const sockSpecs: Array<{ x: number; z: number; height: number }> = [
     { x: 102, z: 58, height: 7.4 },   // East paddock near pit exit
     { x: 268, z: 86, height: 7.8 },   // Turn 1 exposed outer crest
-    { x: -120, z: -156, height: 8.2 }, // Highest ridge crest
+    {
+      x: crestSample.position.x + crestSample.right.x * (crestSample.halfWidth + 18),
+      z: crestSample.position.z + crestSample.right.z * (crestSample.halfWidth + 18),
+      height: 8.2,
+    },
   ];
   sockSpecs.forEach((ws, idx) => {
     const safe = pushOutClearOfRoadAndPit(ws.x, ws.z, circuit, 10.5, 6.0);

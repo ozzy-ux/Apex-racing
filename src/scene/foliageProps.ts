@@ -211,7 +211,7 @@ function createWitnessLeafPuffTexture(alphaTest = 0.44): THREE.DataTexture {
   tex.magFilter = THREE.LinearFilter;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = 2;
   tex.needsUpdate = true;
   return tex;
 }
@@ -486,8 +486,8 @@ function createWitnessPlumeTree(): {
   );
   applyTrunkGradient(trunk, -0.05, 0.66, 0x5c534a, 0xcac0ae);
 
-  const nearPuffs = generateShellPuffs(22, 701, 0.60, { x: 0.24, y: 0.36, z: 0.24 }, [0.35, 0.47], 0.50);
-  const farPuffs = generateShellPuffs(10, 709, 0.60, { x: 0.20, y: 0.32, z: 0.20 }, [0.46, 0.56], 0.44);
+  const nearPuffs = generateShellPuffs(14, 701, 0.60, { x: 0.24, y: 0.36, z: 0.24 }, [0.41, 0.54], 0.50);
+  const farPuffs = generateShellPuffs(7, 709, 0.60, { x: 0.20, y: 0.32, z: 0.20 }, [0.53, 0.65], 0.44);
 
   const opts = {
     centerY: 0.60,
@@ -568,24 +568,23 @@ function createWitnessGroveTree(seed: number, wider: boolean): {
 
   const centerY = mainH + (wider ? 0.21 : 0.25);
   const nearPuffs = generateShellPuffs(
-    22,
+    14,
     seed + 31,
     centerY,
     { x: 0.34 * spread, y: wider ? 0.22 : 0.26, z: 0.34 * spread },
-    [0.36 * spread, 0.48 * spread],
+    [0.42 * spread, 0.55 * spread],
     0.16
   );
-  // Add a couple of cross-angled lower & top cap puffs so aerial overview reads lush and continuous
+  // Add a cross-angled top cap puff so aerial overview reads lush and continuous
   nearPuffs.push(
-    { x: 0, y: centerY + (wider ? 0.17 : 0.21), z: 0, size: 0.42 * spread, yaw: 0.3, pitch: -1.25, roll: 0.9 },
-    { x: 0.08 * spread, y: centerY + (wider ? 0.14 : 0.18), z: -0.06 * spread, size: 0.36 * spread, yaw: 1.8, pitch: -1.15, roll: 2.1 }
+    { x: 0, y: centerY + (wider ? 0.17 : 0.21), z: 0, size: 0.48 * spread, yaw: 0.3, pitch: -1.25, roll: 0.9 }
   );
   const farPuffs = generateShellPuffs(
-    11,
+    7,
     seed + 97,
     centerY,
     { x: 0.28 * spread, y: wider ? 0.20 : 0.23, z: 0.28 * spread },
-    [0.50 * spread, 0.62 * spread],
+    [0.58 * spread, 0.72 * spread],
     0.14
   );
 
@@ -651,9 +650,9 @@ function createWitnessLightTrunkTree(): {
   if (!trunk) throw new Error('Failed to merge Witness birch trunk');
   applyTrunkGradient(trunk, -0.05, 0.70, 0x8d8578, 0xe8e2d4); // luminous pale silver-ivory bark!
 
-  const nearPuffs = generateShellPuffs(22, 911, 0.66, { x: 0.25, y: 0.30, z: 0.25 }, [0.35, 0.46], 0.36);
-  nearPuffs.push({ x: 0, y: 0.88, z: 0, size: 0.38, yaw: 0.4, pitch: -1.15, roll: 1.4 });
-  const farPuffs = generateShellPuffs(10, 919, 0.66, { x: 0.21, y: 0.27, z: 0.21 }, [0.46, 0.56], 0.30);
+  const nearPuffs = generateShellPuffs(14, 911, 0.66, { x: 0.25, y: 0.30, z: 0.25 }, [0.41, 0.53], 0.36);
+  nearPuffs.push({ x: 0, y: 0.88, z: 0, size: 0.44, yaw: 0.4, pitch: -1.15, roll: 1.4 });
+  const farPuffs = generateShellPuffs(7, 919, 0.66, { x: 0.21, y: 0.27, z: 0.21 }, [0.53, 0.65], 0.30);
 
   const opts = {
     centerY: 0.66,
@@ -678,17 +677,16 @@ function createWitnessLightTrunkTree(): {
  */
 function createWitnessBushGeometry(): THREE.BufferGeometry {
   const puffs = generateShellPuffs(
-    11,
+    8,
     3307,
     0.42,
     { x: 0.72, y: 0.40, z: 0.72 },
-    [0.82, 1.05],
+    [0.92, 1.15],
     0.10
   );
-  // Extra top cap & front-low cushions so shrubs read full & pillowy from both drive and overview cameras
+  // Extra top cap cushion so shrubs read full & pillowy from both drive and overview cameras
   puffs.push(
-    { x: 0, y: 0.68, z: 0, size: 0.92, yaw: 0.6, pitch: -1.25, roll: 1.1 },
-    { x: 0.24, y: 0.34, z: -0.22, size: 0.78, yaw: 2.1, pitch: -0.25, roll: 0.4, flipX: true }
+    { x: 0, y: 0.68, z: 0, size: 1.04, yaw: 0.6, pitch: -1.25, roll: 1.1 }
   );
   return buildWitnessCloudCanopy(puffs, {
     centerY: 0.40,
@@ -993,7 +991,7 @@ export function buildStep5Foliage(
 
   // Map existing pines into billowing Witness plumes & dense overlapping grove trees
   layout.pines.forEach((p, idx) => {
-    const isNear = Math.hypot(p.x * 0.85, p.z * 1.15) < 225;
+    const isNear = Math.hypot(p.x * 0.80, (p.z + 185) * 0.94) < 335;
     const { colorHex, biome } = pickWitnessBiomeColor(p.x, p.z, idx);
     const h = p.height * 1.06;
     const wVar = 1.06 + ((idx * 37) % 100) / 310; // slightly fuller so trees nestle into rich groves
@@ -1023,7 +1021,7 @@ export function buildStep5Foliage(
 
   // Map broadleafs into lush spreading groves, light-bark autumn trees, & focal accents
   layout.broadleafs.forEach((o, idx) => {
-    const isNear = Math.hypot(o.x * 0.85, o.z * 1.15) < 230;
+    const isNear = Math.hypot(o.x * 0.80, (o.z + 185) * 0.94) < 335;
     const { colorHex, biome } = pickWitnessBiomeColor(o.x, o.z, idx + 1000);
     const h = o.height * 1.16;
     const wVar = 1.04 + ((idx * 53) % 100) / 330;

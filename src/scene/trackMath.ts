@@ -57,14 +57,15 @@ export interface CircuitData {
 /**
  * Deterministic closed-loop Catmull-Rom spline in 3D.
  * Control points chosen for a Spa / Red Bull Ring inspired European hillside circuit:
- * - Long flat main straight running West -> East (+X) along z = 68
- * - Heavy-braking Turn 1 climbing left hairpin
- * - Fast flowing uphill S-curves across the north hillside
- * - Elevated crest sweeper (peak ~19.5 m)
- * - Downhill technical double-apex leading back onto the straight
+ * - Long flat main straight running West -> East (+X) along z = 92
+ * - Heavy-braking Turn 1 climbing left hairpin (aligned with existing grandstands/pit lane)
+ * - Sweeping East forest loop (~3.03 km total) climbing across rolling ridges
+ * - Mid-valley S-curves dipping south toward the central meadow
+ * - High North ridge crest (~26.8 m peak)
+ * - Dramatic West autumn-forest downhill double-hairpin back onto the main straight
  */
 export const MAIN_CONTROL_POINTS: Vec3[] = [
-  // Start / Finish straight (West -> East)
+  // Start / Finish straight (West -> East) — anchored for paddock & grandstands
   { x: -158, y: 2.0, z: 92 },
   { x: -62, y: 2.0, z: 92 },
   { x: 0, y: 2.0, z: 92 },    // Start/Finish anchor area
@@ -72,21 +73,30 @@ export const MAIN_CONTROL_POINTS: Vec3[] = [
   { x: 175, y: 3.2, z: 92 },  // Braking zone into T1
   // Turn 1: wide climbing left hairpin
   { x: 254, y: 5.8, z: 72 },
-  { x: 278, y: 8.6, z: 12 },
-  { x: 236, y: 11.2, z: -42 },
-  // Turn 2-3: fast flowing uphill S-curves
-  { x: 162, y: 13.5, z: -66 },
-  { x: 92, y: 15.2, z: -26 },
-  { x: 22, y: 17.6, z: -88 },
-  // Turn 4: high-speed ridge crest
-  { x: -64, y: 21.0, z: -130 },
-  { x: -162, y: 19.4, z: -124 },
-  // Turn 5-6: dramatic downhill sweeper
-  { x: -242, y: 14.0, z: -82 },
-  { x: -280, y: 8.8, z: -14 },
-  // Turn 7-8: tight valley double-apex leading onto main straight
-  { x: -262, y: 4.5, z: 48 },
-  { x: -214, y: 2.4, z: 87 },
+  { x: 304, y: 8.8, z: 2 },
+  { x: 274, y: 11.4, z: -76 },
+  // Turn 2-3: flowing uphill East forest bend
+  { x: 382, y: 13.8, z: -154 },
+  { x: 472, y: 16.5, z: -262 },
+  { x: 422, y: 19.6, z: -396 },
+  { x: 276, y: 21.8, z: -438 },
+  // Turn 4-5: swooping mid-valley S-curves dipping south toward the infield ridge
+  { x: 178, y: 17.6, z: -312 },
+  { x: 132, y: 14.8, z: -168 },
+  { x: 32, y: 16.8, z: -194 },
+  // Turn 6-7: long climbing back straight to high North crest
+  { x: -54, y: 22.0, z: -316 },
+  { x: -148, y: 26.2, z: -438 },
+  { x: -298, y: 26.8, z: -468 },
+  { x: -436, y: 23.0, z: -398 },
+  // Turn 8-9: dramatic West autumn-forest downhill double-hairpin
+  { x: -482, y: 17.6, z: -264 },
+  { x: -376, y: 13.4, z: -172 },
+  { x: -454, y: 9.6, z: -86 },
+  { x: -432, y: 5.6, z: 22 },
+  // Turn 10: valley sweeper onto main straight
+  { x: -318, y: 3.2, z: 76 },
+  { x: -216, y: 2.3, z: 89 },
 ];
 
 export const PIT_CONTROL_POINTS: Vec3[] = [
@@ -235,7 +245,7 @@ export function fbm2D(x: number, z: number, octaves = 4): number {
 
 let cachedCircuit: CircuitData | null = null;
 
-export function buildCircuitData(sampleCount = 480, pitSampleCount = 90): CircuitData {
+export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): CircuitData {
   // First pass: dense oversampling for near-exact arc-length parameterization
   const denseN = sampleCount * 4;
   const densePts: Vec3[] = [];
@@ -584,15 +594,15 @@ export function getTerrainHeight(x: number, z: number, circuit = getCircuitData(
   // Rolling base European countryside hills
   const n1 = fbm2D(x * 0.0036 + 12.3, z * 0.0036 - 7.1, 4);
   const n2 = fbm2D(x * 0.0105 - 3.7, z * 0.0105 + 19.4, 3);
-  const radial = Math.hypot(x * 0.90, z * 1.15);
+  const radial = Math.hypot(x * 0.80, (z + 185) * 0.92);
 
-  // Gently sloped valley basin inside circuit rising into wooded ridges outside
-  const basinRise = smoothstep(325, 760, radial) * (58 + n1 * 52);
-  const distantMountains = smoothstep(560, 1220, radial) * (105 + n1 * 125 + n2 * 26);
+  // Gently sloped valley basin inside 3 km circuit rising into wooded ridges outside
+  const basinRise = smoothstep(560, 1080, radial) * (62 + n1 * 56);
+  const distantMountains = smoothstep(820, 1650, radial) * (115 + n1 * 135 + n2 * 28);
   const naturalHeight = 2.6 + (n1 - 0.35) * 18 + (n2 - 0.5) * 4.2 + basinRise + distantMountains;
 
-  // Give the north ridge behind the S-curves a scenic wooded rise
-  const northRidge = smoothstep(-95, -290, z) * smoothstep(340, 100, Math.abs(x)) * (16 + n1 * 22);
+  // Give the north ridge behind the extended crest a scenic wooded rise
+  const northRidge = smoothstep(-410, -680, z) * smoothstep(640, 180, Math.abs(x)) * (18 + n1 * 24);
   let h = naturalHeight + northRidge;
 
   // Smooth flat paddock terrace beside main straight (ready for Step 3 pit garages & tower)

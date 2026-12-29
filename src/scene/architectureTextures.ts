@@ -56,7 +56,7 @@ export interface ArchTextureSet {
   dispose: () => void;
 }
 
-export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
+export function createArchTextures(maxAnisotropy: number, lengthKm = 3.03): ArchTextureSet {
   const aniso = Math.max(1, Math.min(maxAnisotropy, 16));
 
   // 1. WARM MEDITERRANEAN SANDSTONE / LIMESTONE PLASTER BLOCKS (512x512)
@@ -172,7 +172,7 @@ export function createArchTextures(maxAnisotropy: number): ArchTextureSet {
   gbCtx.fillText('APEX VALLEY', 512, 82);
   gbCtx.fillStyle = '#d4ccb8';
   gbCtx.font = '600 26px "JetBrains Mono", monospace';
-  gbCtx.fillText('INTERNATIONAL CIRCUIT  ·  1.36 KM', 512, 138);
+  gbCtx.fillText(`INTERNATIONAL CIRCUIT  ·  ${lengthKm.toFixed(2)} KM`, 512, 138);
 
   // 5. RACE CONTROL TOWER SIGN (512x128)
   const [rcC, rcCtx] = makeCanvas(512, 128);

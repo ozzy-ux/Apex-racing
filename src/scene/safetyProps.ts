@@ -250,6 +250,18 @@ function createGuardrailsAndFencing(
     envMapIntensity: 0.24,
     side: THREE.DoubleSide,
   });
+  const woodRailMat = new THREE.MeshStandardMaterial({
+    color: 0x9c7b55, // warm weathered cedar-oak rail matching The Witness woods
+    roughness: 0.90,
+    metalness: 0.0,
+    envMapIntensity: 0.14,
+  });
+  const woodPostMat = new THREE.MeshStandardMaterial({
+    color: 0x6f553b,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.12,
+  });
   const fenceMat = new THREE.MeshStandardMaterial({
     color: 0xb4b0a6,
     map: textures.fenceMap,
@@ -272,14 +284,20 @@ function createGuardrailsAndFencing(
     metalness: 0.24,
     envMapIntensity: 0.20,
   });
-  materials.push(armcoMat, fenceMat, postMat, cableMat);
+  materials.push(armcoMat, woodRailMat, woodPostMat, fenceMat, postMat, cableMat);
 
   const n = circuit.samples.length;
   const ds = circuit.totalLength / n;
   const postMatrices: THREE.Matrix4[] = [];
+  const woodPostMatrices: THREE.Matrix4[] = [];
+  const woodRailMatrices: THREE.Matrix4[] = [];
   const stanchionMatrices: THREE.Matrix4[] = [];
   const reflectorMatrices: THREE.Matrix4[] = [];
   const reflectorColors: THREE.Color[] = [];
+
+  // Keep steel Armco + tall catch fence only along the grandstand / main straight zone
+  const isGrandstandZone = (x: number, z: number) => z > 66 && x > -152 && x < 186;
+  const isSpectatorFenceZone = (x: number, z: number) => z > 72 && x > -56 && x < 178;
 
   for (const span of layout.barrierSpans) {
     const segCount =
@@ -288,64 +306,124 @@ function createGuardrailsAndFencing(
         : circularSpanLength(span.startIndex, span.endIndex, n);
     if (segCount < 3) continue;
 
-    const railPos: number[] = [];
-    const railUv: number[] = [];
+    const railVerts: number[] = [];
+    const railUvs: number[] = [];
     const railIdx: number[] = [];
+    let railQuads = 0;
 
-    const fencePos: number[] = [];
-    const fenceUv: number[] = [];
+    const fenceVerts: number[] = [];
+    const fenceUvs: number[] = [];
     const fenceIdx: number[] = [];
+    let fenceQuads = 0;
 
-    for (let k = 0; k <= segCount; k++) {
-      const idx = (span.startIndex + k) % n;
+    const samplePoint = (kIdx: number) => {
+      const idx = (span.startIndex + kIdx) % n;
       const s = circuit.samples[idx];
       const offsetFromEdge = getBarrierOffsetAt(idx, span.side, n, layout.gravelTraps);
       const lat = span.side * (s.halfWidth + offsetFromEdge);
       const x = s.position.x + s.right.x * lat;
       const z = s.position.z + s.right.z * lat;
       const gy = getTerrainHeight(x, z, circuit);
-      const vDist = (k * ds) / 5.5;
+      return { idx, s, x, z, gy, vDist: (kIdx * ds) / 5.5 };
+    };
 
-      // Armco W-beam spans y = gy+0.28 .. gy+0.94
-      railPos.push(x, gy + 0.28, z, x, gy + 0.94, z);
-      railUv.push(vDist, 0, vDist, 1);
-
-      // Catch fence sits atop main outer straight & T1 / S-curve spectator zones
+    for (let k = 0; k < segCount; k++) {
+      const a = samplePoint(k);
+      const b = samplePoint(k + 1);
+      const inGsZone = isGrandstandZone(a.s.position.x, a.s.position.z);
       const hasFenceHere =
-        span.hasCatchFence &&
-        ((s.position.z > 40 && Math.abs(s.position.x) < 230) || idx < 95 || idx > n - 65);
+        span.hasCatchFence && isSpectatorFenceZone(a.s.position.x, a.s.position.z);
 
-      if (hasFenceHere) {
-        fencePos.push(x, gy + 0.94, z, x, gy + 3.45, z);
-        fenceUv.push(vDist * 2.2, 0, vDist * 2.2, 1.8);
-      }
+      if (inGsZone) {
+        // Steel Armco W-beam along main straight / grandstands
+        const base = railQuads * 4;
+        railVerts.push(
+          a.x, a.gy + 0.28, a.z,
+          a.x, a.gy + 0.94, a.z,
+          b.x, b.gy + 0.28, b.z,
+          b.x, b.gy + 0.94, b.z
+        );
+        railUvs.push(a.vDist, 0, a.vDist, 1, b.vDist, 0, b.vDist, 1);
+        railIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+        railQuads++;
 
-      // Galvanized support posts every ~5.6m
-      if (k % 2 === 0 && k < segCount) {
-        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-        _dummy.position.set(x, gy + 0.45, z);
-        _dummy.rotation.set(0, yaw, 0);
-        _dummy.scale.set(0.14, 1.12, 0.14);
-        _dummy.updateMatrix();
-        postMatrices.push(_dummy.matrix.clone());
-
-        // Corner chevron reflector clips on outer bends
-        if (Math.abs(s.curvature) > 0.0085 && k % 4 === 0) {
-          _dummy.position.set(
-            x - s.right.x * span.side * 0.08,
-            gy + 0.62,
-            z - s.right.z * span.side * 0.08
-          );
+        if (k % 2 === 0) {
+          const yaw = Math.atan2(a.s.tangent.x, a.s.tangent.z);
+          _dummy.position.set(a.x, a.gy + 0.45, a.z);
           _dummy.rotation.set(0, yaw, 0);
-          _dummy.scale.set(0.05, 0.18, 0.22);
+          _dummy.scale.set(0.14, 1.12, 0.14);
           _dummy.updateMatrix();
-          reflectorMatrices.push(_dummy.matrix.clone());
-          reflectorColors.push(_color.setHex(span.side === 1 ? 0xd9442c : 0xe8e6df).clone());
+          postMatrices.push(_dummy.matrix.clone());
+        }
+      } else {
+        // Open low double-rail weathered timber fence throughout the woodland circuit!
+        const dx = b.x - a.x;
+        const dy = b.gy - a.gy;
+        const dz = b.z - a.z;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen > 0.2 && segLen < 18) {
+          const midX = (a.x + b.x) * 0.5;
+          const midY = (a.gy + b.gy) * 0.5;
+          const midZ = (a.z + b.z) * 0.5;
+          const yaw = Math.atan2(dx, dz);
+          const pitch = -Math.atan2(dy, segLen);
+          const fullLen = Math.hypot(segLen, dy) + 0.08;
+
+          for (const railH of [0.36, 0.72]) {
+            _dummy.position.set(midX, midY + railH, midZ);
+            _dummy.rotation.set(pitch, yaw, 0, 'YXZ');
+            _dummy.scale.set(0.10, 0.12, fullLen);
+            _dummy.updateMatrix();
+            woodRailMatrices.push(_dummy.matrix.clone());
+          }
+          _dummy.rotation.order = 'XYZ';
         }
 
-        // Tall catch-fence stanchion poles every ~11m
-        if (hasFenceHere && k % 4 === 0) {
-          _dummy.position.set(x + s.right.x * span.side * 0.08, gy + 1.9, z + s.right.z * span.side * 0.08);
+        if (k % 2 === 0) {
+          const yaw = Math.atan2(a.s.tangent.x, a.s.tangent.z);
+          _dummy.position.set(a.x, a.gy + 0.42, a.z);
+          _dummy.rotation.set(0, yaw, 0);
+          _dummy.scale.set(0.18, 0.96, 0.18);
+          _dummy.updateMatrix();
+          woodPostMatrices.push(_dummy.matrix.clone());
+        }
+      }
+
+      // Corner chevron reflector clips on outer bends (subtle, readable braking cue)
+      if (k % 4 === 0 && Math.abs(a.s.curvature) > 0.009) {
+        const yaw = Math.atan2(a.s.tangent.x, a.s.tangent.z);
+        _dummy.position.set(
+          a.x - a.s.right.x * span.side * 0.10,
+          a.gy + 0.56,
+          a.z - a.s.right.z * span.side * 0.10
+        );
+        _dummy.rotation.set(0, yaw, 0);
+        _dummy.scale.set(0.05, 0.16, 0.24);
+        _dummy.updateMatrix();
+        reflectorMatrices.push(_dummy.matrix.clone());
+        reflectorColors.push(_color.setHex(span.side === 1 ? 0xc25537 : 0xf2ebdb).clone());
+      }
+
+      // Tall spectator catch fence only directly in front of the main & T1 grandstands
+      if (hasFenceHere && Math.hypot(b.x - a.x, b.z - a.z) < 16) {
+        const base = fenceQuads * 4;
+        fenceVerts.push(
+          a.x, a.gy + 0.94, a.z,
+          a.x, a.gy + 3.45, a.z,
+          b.x, b.gy + 0.94, b.z,
+          b.x, b.gy + 3.45, b.z
+        );
+        fenceUvs.push(a.vDist * 2.2, 0, a.vDist * 2.2, 1.8, b.vDist * 2.2, 0, b.vDist * 2.2, 1.8);
+        fenceIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+        fenceQuads++;
+
+        if (k % 4 === 0) {
+          const yaw = Math.atan2(a.s.tangent.x, a.s.tangent.z);
+          _dummy.position.set(
+            a.x + a.s.right.x * span.side * 0.08,
+            a.gy + 1.9,
+            a.z + a.s.right.z * span.side * 0.08
+          );
           _dummy.rotation.set(0, yaw, 0);
           _dummy.scale.set(0.11, 3.65, 0.11);
           _dummy.updateMatrix();
@@ -354,82 +432,35 @@ function createGuardrailsAndFencing(
       }
     }
 
-    for (let k = 0; k < segCount; k++) {
-      const a = k * 2;
-      railIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    if (railQuads > 0) {
+      const railGeo = new THREE.BufferGeometry();
+      railGeo.setAttribute('position', new THREE.Float32BufferAttribute(railVerts, 3));
+      railGeo.setAttribute('uv', new THREE.Float32BufferAttribute(railUvs, 2));
+      railGeo.setIndex(railIdx);
+      railGeo.computeVertexNormals();
+      const railMesh = new THREE.Mesh(railGeo, armcoMat);
+      railMesh.name = 'GrandstandArmcoRail';
+      railMesh.castShadow = true;
+      railMesh.receiveShadow = true;
+      bGroup.add(railMesh);
+      geometries.push(railGeo);
     }
 
-    const railGeo = new THREE.BufferGeometry();
-    railGeo.setAttribute('position', new THREE.Float32BufferAttribute(railPos, 3));
-    railGeo.setAttribute('uv', new THREE.Float32BufferAttribute(railUv, 2));
-    railGeo.setIndex(railIdx);
-    railGeo.computeVertexNormals();
-
-    const railMesh = new THREE.Mesh(railGeo, armcoMat);
-    railMesh.castShadow = true;
-    railMesh.receiveShadow = true;
-    bGroup.add(railMesh);
-    geometries.push(railGeo);
-
-    // Separate catch-fence ribbons per contiguous fenced segment
-    if (fencePos.length >= 12) {
-      // Build fence along outer main straight + T1 spectator zone cleanly using sub-loop
-      const fVerts: number[] = [];
-      const fUvs: number[] = [];
-      const fIdx: number[] = [];
-      const fPairs = Math.floor(fencePos.length / 6);
-      // Only create quads where consecutive sample points are close (< 18m) so no flying bridge!
-      let running = 0;
-      for (let k = 0; k < fPairs - 1; k++) {
-        const ax = fencePos[k * 6];
-        const ay = fencePos[k * 6 + 1];
-        const az = fencePos[k * 6 + 2];
-        const bx = fencePos[k * 6 + 3];
-        const by = fencePos[k * 6 + 4];
-        const bz = fencePos[k * 6 + 5];
-
-        const cx = fencePos[(k + 1) * 6];
-        const cy = fencePos[(k + 1) * 6 + 1];
-        const cz = fencePos[(k + 1) * 6 + 2];
-        const dx = fencePos[(k + 1) * 6 + 3];
-        const dy = fencePos[(k + 1) * 6 + 4];
-        const dz = fencePos[(k + 1) * 6 + 5];
-
-        if (Math.hypot(cx - ax, cz - az) > 16) continue;
-
-        const base = running * 4;
-        fVerts.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
-        fUvs.push(
-          fenceUv[k * 4],
-          fenceUv[k * 4 + 1],
-          fenceUv[k * 4 + 2],
-          fenceUv[k * 4 + 3],
-          fenceUv[(k + 1) * 4],
-          fenceUv[(k + 1) * 4 + 1],
-          fenceUv[(k + 1) * 4 + 2],
-          fenceUv[(k + 1) * 4 + 3]
-        );
-        fIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
-        running++;
-      }
-
-      if (running > 0) {
-        const fGeo = new THREE.BufferGeometry();
-        fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3));
-        fGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fUvs, 2));
-        fGeo.setIndex(fIdx);
-        fGeo.computeVertexNormals();
-        const fMesh = new THREE.Mesh(fGeo, fenceMat);
-        fMesh.name = 'FIACatchFence';
-        fMesh.receiveShadow = false;
-        bGroup.add(fMesh);
-        geometries.push(fGeo);
-      }
-      void fenceIdx;
+    if (fenceQuads > 0) {
+      const fGeo = new THREE.BufferGeometry();
+      fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fenceVerts, 3));
+      fGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fenceUvs, 2));
+      fGeo.setIndex(fenceIdx);
+      fGeo.computeVertexNormals();
+      const fMesh = new THREE.Mesh(fGeo, fenceMat);
+      fMesh.name = 'FIACatchFence';
+      fMesh.receiveShadow = false;
+      bGroup.add(fMesh);
+      geometries.push(fGeo);
     }
   }
 
-  // Instanced galvanized Armco posts
+  // Instanced galvanized Armco posts (grandstand straight)
   if (postMatrices.length > 0) {
     const pGeo = new THREE.BoxGeometry(1, 1, 1);
     const pInst = new THREE.InstancedMesh(pGeo, postMat, postMatrices.length);
@@ -442,7 +473,33 @@ function createGuardrailsAndFencing(
     geometries.push(pGeo);
   }
 
-  // Instanced catch-fence steel stanchion masts
+  // Instanced weathered timber woodland posts & horizontal double rails
+  if (woodPostMatrices.length > 0) {
+    const wpGeo = new THREE.BoxGeometry(1, 1, 1);
+    const wpInst = new THREE.InstancedMesh(wpGeo, woodPostMat, woodPostMatrices.length);
+    wpInst.name = 'WoodFencePosts';
+    woodPostMatrices.forEach((m, i) => wpInst.setMatrixAt(i, m));
+    wpInst.instanceMatrix.needsUpdate = true;
+    wpInst.computeBoundingSphere();
+    wpInst.castShadow = true;
+    wpInst.receiveShadow = true;
+    bGroup.add(wpInst);
+    geometries.push(wpGeo);
+  }
+  if (woodRailMatrices.length > 0) {
+    const wrGeo = new THREE.BoxGeometry(1, 1, 1);
+    const wrInst = new THREE.InstancedMesh(wrGeo, woodRailMat, woodRailMatrices.length);
+    wrInst.name = 'WoodFenceRails';
+    woodRailMatrices.forEach((m, i) => wrInst.setMatrixAt(i, m));
+    wrInst.instanceMatrix.needsUpdate = true;
+    wrInst.computeBoundingSphere();
+    wrInst.castShadow = true;
+    wrInst.receiveShadow = true;
+    bGroup.add(wrInst);
+    geometries.push(wrGeo);
+  }
+
+  // Instanced catch-fence steel stanchion masts (grandstand zone only)
   if (stanchionMatrices.length > 0) {
     const stGeo = new THREE.CylinderGeometry(0.45, 0.55, 1, 6);
     const stInst = new THREE.InstancedMesh(stGeo, postMat, stanchionMatrices.length);
@@ -460,8 +517,8 @@ function createGuardrailsAndFencing(
     const rGeo = new THREE.BoxGeometry(1, 1, 1);
     const rMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.25,
-      metalness: 0.2,
+      roughness: 0.35,
+      metalness: 0.1,
     });
     const rInst = new THREE.InstancedMesh(rGeo, rMat, reflectorMatrices.length);
     rInst.name = 'BarrierReflectors';
@@ -522,20 +579,35 @@ function createTireBarrierStacks(
 
     for (let k = 1; k < segCount; k++) {
       const idx = (gt.startIndex + k) % n;
+      const nextIdx = (gt.startIndex + k + 1) % n;
       const s = circuit.samples[idx];
+      const sNext = circuit.samples[nextIdx];
       const backOffset = getBarrierOffsetAt(idx, gt.side, n, layout.gravelTraps) - 0.95;
+      const nextBackOffset = getBarrierOffsetAt(nextIdx, gt.side, n, layout.gravelTraps) - 0.95;
       const lat = gt.side * (s.halfWidth + backOffset);
+      const nextLat = gt.side * (sNext.halfWidth + nextBackOffset);
       const x = s.position.x + s.right.x * lat;
       const z = s.position.z + s.right.z * lat;
+      const nx = sNext.position.x + sNext.right.x * nextLat;
+      const nz = sNext.position.z + sNext.right.z * nextLat;
       const gy = getTerrainHeight(x, z, circuit);
+      const segLen = Math.hypot(nx - x, nz - z);
+      const subCount = Math.max(1, Math.ceil(segLen / 1.85));
+      const yaw = Math.atan2(s.tangent.x, s.tangent.z);
 
       // Stack 3 flattened tires high along the back edge facing oncoming gravel runoff
-      for (let tier = 0; tier < 3; tier++) {
-        _dummy.position.set(x, gy + 0.22 + tier * 0.36, z);
-        _dummy.rotation.set(Math.PI / 2, 0, Math.atan2(s.tangent.x, s.tangent.z));
-        _dummy.scale.set(1.0, 1.0, 0.92);
-        _dummy.updateMatrix();
-        tireMatrices.push(_dummy.matrix.clone());
+      for (let sub = 0; sub < subCount; sub++) {
+        const f = sub / subCount;
+        const tx = x + (nx - x) * f;
+        const tz = z + (nz - z) * f;
+        const tgy = sub === 0 ? gy : getTerrainHeight(tx, tz, circuit);
+        for (let tier = 0; tier < 3; tier++) {
+          _dummy.position.set(tx, tgy + 0.22 + tier * 0.36, tz);
+          _dummy.rotation.set(Math.PI / 2, 0, yaw);
+          _dummy.scale.set(1.0, 1.0, 0.92);
+          _dummy.updateMatrix();
+          tireMatrices.push(_dummy.matrix.clone());
+        }
       }
 
       // Painted conveyor-belt face wrapping the track-facing side of the tire wall

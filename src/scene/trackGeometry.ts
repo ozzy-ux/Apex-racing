@@ -647,7 +647,8 @@ function buildTerrainLayer(
   segX: number,
   segZ: number,
   yShift: number,
-  isOuterSkirt: boolean
+  isOuterSkirt: boolean,
+  centerZ = 0
 ): { mesh: THREE.Mesh; geometry: THREE.BufferGeometry; material: THREE.Material } {
   const geometry = new THREE.PlaneGeometry(width, depth, segX, segZ);
   geometry.rotateX(-Math.PI / 2);
@@ -668,12 +669,12 @@ function buildTerrainLayer(
 
   for (let i = 0; i < count; i++) {
     const x = posAttr.getX(i);
-    const z = posAttr.getZ(i);
+    const z = posAttr.getZ(i) + centerZ;
 
     let y = getTerrainHeight(x, z, circuit);
     // Keep outer skirt cleanly below the inner detailed patch where they overlap
-    if (isOuterSkirt && Math.abs(x) < 380 && Math.abs(z) < 285) {
-      y -= 1.25;
+    if (isOuterSkirt && Math.abs(x) < 610 && Math.abs(z + 195) < 500) {
+      y -= 1.4;
     } else if (isOuterSkirt) {
       y += yShift;
     }
@@ -717,15 +718,15 @@ function buildTerrainLayer(
     }
 
     // Deeper lush emerald-sage outer hillsides & ridges
-    const radial = Math.hypot(x * 0.9, z * 1.15);
-    if (radial > 300 || y > 24) {
-      const forestT = Math.min(1, Math.max((radial - 300) / 180, (y - 24) / 38));
+    const radial = Math.hypot(x * 0.80, (z + 185) * 0.92);
+    if (radial > 520 || y > 30) {
+      const forestT = Math.min(1, Math.max((radial - 520) / 260, (y - 30) / 42));
       tmp.lerp(cForestSlope, forestT * 0.68);
     }
 
     // Warm pale sandstone limestone on tallest distant ridge peaks
-    if (y > 68) {
-      const rockT = Math.min(1, (y - 68) / 85);
+    if (y > 82) {
+      const rockT = Math.min(1, (y - 82) / 95);
       tmp.lerp(cHighRock, rockT * 0.55);
     }
 
@@ -737,15 +738,13 @@ function buildTerrainLayer(
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
 
-  // Scale UVs on outer skirt instead of cloning textures (shared grass textures repeat 28x28)
-  if (isOuterSkirt) {
-    const uvAttr = geometry.attributes.uv as THREE.BufferAttribute;
-    const uvScale = 64 / 28;
-    for (let i = 0; i < uvAttr.count; i++) {
-      uvAttr.setXY(i, uvAttr.getX(i) * uvScale, uvAttr.getY(i) * uvScale);
-    }
-    uvAttr.needsUpdate = true;
+  // Scale UVs on terrain layers so grass texel density stays consistent across the 3 km valley
+  const uvAttr = geometry.attributes.uv as THREE.BufferAttribute;
+  const uvScale = isOuterSkirt ? 96 / 28 : 44 / 28;
+  for (let i = 0; i < uvAttr.count; i++) {
+    uvAttr.setXY(i, uvAttr.getX(i) * uvScale, uvAttr.getY(i) * uvScale);
   }
+  uvAttr.needsUpdate = true;
 
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -761,6 +760,7 @@ function buildTerrainLayer(
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = name;
+  mesh.position.z = centerZ;
   mesh.receiveShadow = true;
   mesh.castShadow = false;
   return { mesh, geometry, material };
@@ -779,28 +779,30 @@ export function buildStep1Circuit(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  // 1. Detailed inner circuit terrain + seamless outer mountain valley skirt
+  // 1. Detailed inner circuit terrain + seamless outer mountain valley skirt covering 3 km loop
   const innerTerrain = buildTerrainLayer(
     circuit,
     textures,
     'InnerCircuitTerrain',
-    800,
-    620,
-    168,
-    132,
+    1280,
+    1060,
+    192,
+    160,
     0,
-    false
+    false,
+    -195
   );
   const outerTerrain = buildTerrainLayer(
     circuit,
     textures,
     'OuterValleyMountains',
-    2600,
-    2600,
-    78,
-    78,
+    3800,
+    3800,
+    88,
+    88,
     -0.25,
-    true
+    true,
+    -195
   );
   group.add(outerTerrain.mesh, innerTerrain.mesh);
   geometries.push(outerTerrain.geometry, innerTerrain.geometry);

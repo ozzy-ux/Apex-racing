@@ -294,7 +294,7 @@ export default function App() {
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
       {/* Minimal top-left editorial spec badge */}
-      <header className="pointer-events-none fixed left-3 top-3 z-10 flex flex-col gap-0.5 rounded-md border border-white/15 bg-[#0e1116]/85 px-3 py-2 backdrop-blur-sm">
+      <header className="pointer-events-none fixed left-3 top-3 z-10 flex flex-col gap-0.5 rounded-md border border-white/15 bg-[#0e1116]/90 px-3 py-2">
         <div className="flex items-baseline gap-2">
           <h1 className="text-xs font-semibold tracking-wide text-white sm:text-sm">
             Apex Valley Circuit
@@ -315,7 +315,7 @@ export default function App() {
       </header>
 
       {/* Top-right compact mode / reset / mood actions */}
-      <div className="fixed right-3 top-3 z-20 flex items-center gap-1.5 rounded-md border border-white/15 bg-[#0e1116]/85 p-1 backdrop-blur-sm">
+      <div className="fixed right-3 top-3 z-20 flex items-center gap-1.5 rounded-md border border-white/15 bg-[#0e1116]/90 p-1">
         <button
           type="button"
           onClick={handleToggleMode}

@@ -55,8 +55,8 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'overview',
     label: 'Overview',
-    position: [-148, 108, 342],
-    target: [12, 16, 12],
+    position: [-285, 315, 520],
+    target: [-8, 12, -190],
   },
   {
     id: 'grid',
@@ -73,8 +73,8 @@ export const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'scurves',
     label: 'S-Curves',
-    position: [130, 56, 42],
-    target: [48, 15, -62],
+    position: [285, 86, -80],
+    target: [120, 18, -260],
   },
   {
     id: 'pitlane',
@@ -145,6 +145,9 @@ export class CircuitViewer {
   private lastHudPush = 0;
   private envRT: THREE.WebGLRenderTarget;
   private isSoftwareGl: boolean;
+  private isMobile: boolean;
+  private tmpCamPos = new THREE.Vector3();
+  private tmpCamLook = new THREE.Vector3();
   private stats: CircuitStats;
 
   private frameId = 0;
@@ -158,6 +161,8 @@ export class CircuitViewer {
   private desiredTarget = new THREE.Vector3();
   private lastTickTime = 0;
   private lastDriveTime = 0;
+  private lastShadowX = 0;
+  private lastShadowZ = -185;
 
   private resizeObserver: ResizeObserver;
   private onControlsStart: () => void;
@@ -184,11 +189,12 @@ export class CircuitViewer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.82;
     const isMobile = detectMobileDevice();
-    const maxPixelRatio = this.isSoftwareGl ? 1 : isMobile ? 1.25 : 2;
+    this.isMobile = isMobile;
+    const maxPixelRatio = this.isSoftwareGl ? 1 : isMobile ? 1.0 : 2;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.domElement.setAttribute('data-testid', 'circuit-canvas');
@@ -205,7 +211,7 @@ export class CircuitViewer {
     this.scene.environment = this.envRT.texture;
     pmremGenerator.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.3, 9000);
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.3, 12000);
     const initialPreset = CAMERA_PRESETS[0];
     this.camera.position.set(...initialPreset.position);
 
@@ -215,11 +221,11 @@ export class CircuitViewer {
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.492;
     this.controls.minDistance = 4.0;
-    this.controls.maxDistance = 820;
+    this.controls.maxDistance = 1950;
     this.controls.screenSpacePanning = false;
     this.controls.update();
 
-    this.lighting = createLightingRig(this.scene, this.renderer, this.isSoftwareGl);
+    this.lighting = createLightingRig(this.scene, this.renderer, this.isSoftwareGl, this.isMobile);
 
     const circuit = getCircuitData();
     this.circuit = circuit;
@@ -229,7 +235,8 @@ export class CircuitViewer {
       pitLengthMeters: Math.round(circuit.pitLength),
     };
 
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const rawMaxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const maxAniso = this.isMobile ? Math.min(4, rawMaxAniso) : rawMaxAniso;
 
     // Kick off WebP foliage downloads immediately in parallel with synchronous Steps 1-4 builds
     container.dataset.foliageReady = 'false';
@@ -253,7 +260,7 @@ export class CircuitViewer {
     this.step2 = buildStep2Safety(circuit, this.safetyTextures);
     this.scene.add(this.step2.group);
 
-    this.archTextures = createArchTextures(maxAniso);
+    this.archTextures = createArchTextures(maxAniso, circuit.totalLength / 1000);
     this.step3 = buildStep3Architecture(circuit, this.archTextures);
     this.scene.add(this.step3.group);
 
@@ -329,11 +336,19 @@ export class CircuitViewer {
     if (mode === 'drive') {
       this.chaseCamReady = false;
       this.snapChaseCamera();
+      this.lighting.setShadowFocus(this.carState.x, this.carState.z, this.isMobile ? 250 : 200);
+      this.lastShadowX = this.carState.x;
+      this.lastShadowZ = this.carState.z;
+      this.renderer.shadowMap.needsUpdate = true;
       this.lastDriveTime = performance.now();
       this.pushHud(true);
     } else {
       this.camera.fov = 46;
       this.camera.updateProjectionMatrix();
+      this.lighting.setShadowFocus(0, -185, 620);
+      this.lastShadowX = 0;
+      this.lastShadowZ = -185;
+      this.renderer.shadowMap.needsUpdate = true;
     }
     this.requestRender();
   }
@@ -353,7 +368,8 @@ export class CircuitViewer {
   private pushHud(force = false): void {
     if (!this.hudCallback) return;
     const now = performance.now();
-    if (!force && now - this.lastHudPush < 66) return;
+    const hudInterval = this.isMobile ? 100 : 66;
+    if (!force && now - this.lastHudPush < hudInterval) return;
     this.lastHudPush = now;
     this.hudCallback({
       speedKmh: Math.round(Math.abs(this.carState.speed) * 3.6),
@@ -377,17 +393,19 @@ export class CircuitViewer {
 
     const camX = this.carState.x - fwdX * dist;
     const camZ = this.carState.z - fwdZ * dist;
-    const groundY = getTerrainHeight(camX, camZ, this.circuit);
+    const groundY =
+      this.carState.surface === 'asphalt' || this.carState.surface === 'kerb'
+        ? this.carState.y
+        : getTerrainHeight(camX, camZ, this.circuit);
     const camY = Math.max(this.carState.y + height, groundY + 1.45);
 
-    return {
-      pos: new THREE.Vector3(camX, camY, camZ),
-      look: new THREE.Vector3(
-        this.carState.x + fwdX * 10.5,
-        this.carState.y + 1.2,
-        this.carState.z + fwdZ * 10.5
-      ),
-    };
+    this.tmpCamPos.set(camX, camY, camZ);
+    this.tmpCamLook.set(
+      this.carState.x + fwdX * 10.5,
+      this.carState.y + 1.2,
+      this.carState.z + fwdZ * 10.5
+    );
+    return { pos: this.tmpCamPos, look: this.tmpCamLook };
   }
 
   private snapChaseCamera(): void {
@@ -520,6 +538,16 @@ export class CircuitViewer {
           this.step2.layout
         );
         this.car.applyState(this.carState);
+
+        const sdx = this.carState.x - this.lastShadowX;
+        const sdz = this.carState.z - this.lastShadowZ;
+        const refocusThreshold = this.isMobile ? 85 : 55;
+        if (!this.isSoftwareGl && sdx * sdx + sdz * sdz > refocusThreshold * refocusThreshold) {
+          this.lighting.setShadowFocus(this.carState.x, this.carState.z, this.isMobile ? 250 : 200);
+          this.lastShadowX = this.carState.x;
+          this.lastShadowZ = this.carState.z;
+          this.renderer.shadowMap.needsUpdate = true;
+        }
 
         if (!this.chaseCamReady) {
           this.snapChaseCamera();

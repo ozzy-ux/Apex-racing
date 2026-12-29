@@ -205,30 +205,32 @@ export function buildSafetyLayout(circuit: CircuitData): SafetyLayout {
   }
 
   // 2. Sculpted Gravel Traps on the OUTSIDE of high-speed / heavy-braking bends
-  const rawCornerSpans = findContiguousSpans(
-    n,
-    (i) => Math.abs(samples[i].curvature) > 0.0092,
-    8,
-    6
-  );
+  // Detect left (curv > 0 => outside +1) and right (curv < 0 => outside -1) turns separately
+  // so quick left-right transitions never merge opposite-sign corners!
   const gravelTraps: GravelTrapSpan[] = [];
-  rawCornerSpans.forEach(([sIdx, eIdx], k) => {
-    const midIdx = (sIdx + Math.floor(circularSpanLength(sIdx, eIdx, n) * 0.5)) % n;
-    const curv = samples[midIdx].curvature;
-    // curv > 0 turns LEFT => outside runoff is +1 (right)
-    const outsideSide: -1 | 1 = curv > 0 ? 1 : -1;
-    // Skip any gravel trap that would intrude on the pit lane / paddock apron side
-    if (outsideSide === -1 && isPitCorridorSideLeft(samples[midIdx])) return;
-    const depth = Math.min(14.5, 9.5 + Math.abs(curv) * 240);
-    gravelTraps.push({
-      id: `gravel-${k}`,
-      startIndex: (sIdx - 4 + n) % n,
-      endIndex: (eIdx + 6) % n,
-      side: outsideSide,
-      depthMeters: depth,
-      innerOffsetFromEdge: 1.95,
+  for (const outsideSide of [1, -1] as const) {
+    const spans = findContiguousSpans(
+      n,
+      (i) => (outsideSide === 1 ? samples[i].curvature > 0.0092 : samples[i].curvature < -0.0092),
+      6,
+      4
+    );
+    spans.forEach(([sIdx, eIdx]) => {
+      const midIdx = (sIdx + Math.floor(circularSpanLength(sIdx, eIdx, n) * 0.5)) % n;
+      const curv = samples[midIdx].curvature;
+      // Skip any gravel trap that would intrude on the pit lane / paddock apron side
+      if (outsideSide === -1 && isPitCorridorSideLeft(samples[midIdx])) return;
+      const depth = Math.min(14.5, 9.5 + Math.abs(curv) * 240);
+      gravelTraps.push({
+        id: `gravel-${gravelTraps.length}`,
+        startIndex: (sIdx - 4 + n) % n,
+        endIndex: (eIdx + 6) % n,
+        side: outsideSide,
+        depthMeters: depth,
+        innerOffsetFromEdge: 1.95,
+      });
     });
-  });
+  }
 
   // 3. Braking Distance Boards (200 / 150 / 100 / 50m before major braking entries)
   const brakingBoards: BrakingBoardSpec[] = [];
@@ -249,14 +251,16 @@ export function buildSafetyLayout(circuit: CircuitData): SafetyLayout {
   const t1Idx = findFirstHeavyCornerAfter(0, 0.0115);
   if (t1Idx >= 0) {
     for (const label of boardDistances) {
-      const backM = Number(label) * 0.62; // scaled naturally for ~1.36 km circuit braking zone
+      const backM = Number(label) * 0.78; // spaced cleanly along the main straight before Turn 1
       const bIdx = (t1Idx - metersToIdx(backM) + n) % n;
       const bs = samples[bIdx];
+      const barOff = getBarrierOffsetAt(bIdx, 1, n, gravelTraps);
+      const latOff = barOff > 4.2 ? barOff + 0.9 : 2.85;
       brakingBoards.push({
         sampleIndex: bIdx,
         side: 1,
         distanceLabel: label,
-        lateralOffset: bs.halfWidth + 2.85,
+        lateralOffset: bs.halfWidth + latOff,
         cornerName: 'Turn 1',
       });
     }
@@ -272,14 +276,17 @@ export function buildSafetyLayout(circuit: CircuitData): SafetyLayout {
     if (cornerIdx < 0) continue;
     const outsideSide: -1 | 1 = samples[cornerIdx].curvature > 0 ? -1 : 1;
     for (const label of ['150', '100', '50'] as const) {
-      const backM = Number(label) * 0.58;
+      const backM = Number(label) * 0.90;
       const bIdx = (cornerIdx - metersToIdx(backM) + n) % n;
       if (outsideSide === -1 && isPitCorridorSideLeft(samples[bIdx])) continue;
+      const bs = samples[bIdx];
+      const barOff = getBarrierOffsetAt(bIdx, outsideSide, n, gravelTraps);
+      const latOff = barOff > 4.2 ? barOff + 0.9 : 2.95;
       brakingBoards.push({
         sampleIndex: bIdx,
         side: outsideSide,
         distanceLabel: label,
-        lateralOffset: samples[bIdx].halfWidth + 2.95,
+        lateralOffset: bs.halfWidth + latOff,
         cornerName: mt.name,
       });
     }
